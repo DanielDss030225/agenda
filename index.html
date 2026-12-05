@@ -354,6 +354,7 @@
       transition-delay: 0.15s;
     }
   </style>
+<link rel="stylesheet" href="viewgo-theme.css" />
 </head>
 
 <body>
@@ -404,11 +405,27 @@
     <div class="login-wrap">
       <!-- Top Branding -->
       <div class="login-hero">
-        <div class="login-logo">
+        <div class="login-logo" style="display: none;">
           <img src="fundoinvisivel.png" class="loginImg" alt="Logo">
         </div>
-        <div class="login-title">Agenda ViewGo</div>
+        <div class="login-title">Agenda <spans>ViewGo</span></div>
         <p class="login-sub" id="login-description" data-i18n="login_title">Sua agenda de trabalho inteligente</p>
+
+        <!-- Badges do painel de branding (desktop) -->
+        <div class="login-hero-badges">
+          <div class="login-hero-badge">
+            <strong data-i18n="hero_badge1_value">Escalas</strong>
+            <small data-i18n="hero_badge1_label">de trabalho</small>
+          </div>
+          <div class="login-hero-badge">
+            <strong data-i18n="hero_badge2_value">Finanças</strong>
+            <small data-i18n="hero_badge2_label">controle mensal</small>
+          </div>
+          <div class="login-hero-badge">
+            <strong data-i18n="hero_badge3_value">IA</strong>
+            <small data-i18n="hero_badge3_label">assistente</small>
+          </div>
+        </div>
       </div>
 
       <!-- Bottom Form Container -->
@@ -494,7 +511,7 @@
             </button>
             <button type="submit" class="btn btn-primary flex-1 hidden" id="btn-login-submit"
               style="height: 40px; font-size: 0.85rem; border-radius: 12px; justify-content: center;">
-              <span id="txt-login-btn" data-i18n="login_btn">Entrar na Plataforma</span>
+              <span id="txt-login-btn" data-i18n="login_btn">Entrar</span>
             </button>
           </div>
 
@@ -663,7 +680,7 @@
 
           <button id="btn-new-event" class="btn btn-outline btn-full" data-i18n-attr="title" data-i18n="btn_new_title"
             title="Novo Evento">
-            <svg xmlns="http://www.w3.org/2000/svg" height="30px" viewBox="0 -960 960 960" width="30px" fill="#000000">
+            <svg xmlns="http://www.w3.org/2000/svg" height="24px" viewBox="0 -960 960 960" width="24px" fill="currentColor">
               <path
                 d="M680-80v-120H560v-80h120v-120h80v120h120v80H760v120h-80Zm-480-80q-33 0-56.5-23.5T120-240v-480q0-33 23.5-56.5T200-800h40v-80h80v80h240v-80h80v80h40q33 0 56.5 23.5T760-720v244q-20-3-40-3t-40 3v-84H200v320h280q0 20 3 40t11 40H200Zm0-480h480v-80H200v80Zm0 0v-80 80Z" />
             </svg>
@@ -671,7 +688,7 @@
           </button>
 
           <button id="btn-new-transaction-side" class="btn btn-outline btn-full" style="margin-bottom: 10px;">
-            <svg xmlns="http://www.w3.org/2000/svg" height="24px" viewBox="0 -960 960 960" width="24px" fill="#000000">
+            <svg xmlns="http://www.w3.org/2000/svg" height="24px" viewBox="0 -960 960 960" width="24px" fill="currentColor">
               <path
                 d="M160-160q-33 0-56.5-23.5T80-240v-480q0-33 23.5-56.5T160-800h640q33 0 56.5 23.5T880-720v240H160v240h400v80H160Zm0-480h640v-80H160v80ZM760-80v-120H640v-80h120v-120h80v120h120v80H840v120h-80ZM160-240v-480 480Z" />
             </svg>
@@ -812,11 +829,6 @@
 
         <!-- SCALE BAR (Now with Menu Toggle on the Left) -->
         <div id="scale-bar" class="scale-bar hidden">
-          <!-- Botão de colapsar no Desktop (Estilizado via CSS) -->
-          <button id="btn-collapse-sidebar" class="btn btn-icon desktop-only" title="Recolher Menu">
-            <span class="material-symbols-outlined">menu_open</span>
-          </button>
-
           <button id="btn-open-menu" class="btn btn-ghost btn-icon mobile-only" style="margin-right: 4px;">
             <span class="material-symbols-outlined">menu</span>
           </button>
@@ -835,6 +847,10 @@
               <button id="btn-view-month" class="view-btn active">
                 <span class="material-symbols-outlined" style="font-size: 18px;">calendar_view_month</span>
                 <span data-i18n="btn_month">Mês</span>
+              </button>
+              <button id="btn-view-week" class="view-btn">
+                <span class="material-symbols-outlined" style="font-size: 18px;">view_week</span>
+                <span data-i18n="btn_week">Semana</span>
               </button>
               <button id="btn-view-year" class="view-btn">
                 <span class="material-symbols-outlined" style="font-size: 18px;">grid_view</span>
@@ -923,7 +939,7 @@
 
               <!-- NOVAS SUB-METRICAS NO GLOBAL -->
               <!-- SUB-METRICS ROW -->
-              <div
+              <div class="finance-submetrics"
                 style="grid-column: span 3; display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px; align-items: stretch;">
 
                 <div
@@ -970,24 +986,56 @@
               </div>
             </div>
           </div>
-          <div class="cal-weekdays" id="cal-weekdays">
-            <!-- Rendered by JS via i18n -->
-          </div>
-          <div id="month-swiper" class="month-swiper">
-            <div id="month-slides-wrapper" class="month-slides-wrapper">
-              <!-- 12 slides generated via JS for current year -->
+          <!-- Área do calendário (dias da semana + grade + setas).
+               As setas são posicionadas/exibidas relativas a esta área. -->
+          <div class="month-calendar-area">
+            <div class="cal-weekdays" id="cal-weekdays">
+              <!-- Rendered by JS via i18n -->
             </div>
+            <div id="month-swiper" class="month-swiper">
+              <div id="month-slides-wrapper" class="month-slides-wrapper">
+                <!-- 12 slides generated via JS for current year -->
+              </div>
+            </div>
+            <!-- Botões de navegação absoluta -->
+            <button id="btn-prev-month-abs" class="btn-nav-abs">
+              <span class="material-symbols-outlined">chevron_left</span>
+            </button>
+            <button id="btn-next-month-abs" class="btn-nav-abs">
+              <span class="material-symbols-outlined">chevron_right</span>
+            </button>
           </div>
-          <!-- Botões de navegação absoluta -->
-          <button id="btn-prev-month-abs" class="btn-nav-abs">
-            <span class="material-symbols-outlined">chevron_left</span>
-          </button>
-          <button id="btn-next-month-abs" class="btn-nav-abs">
-            <span class="material-symbols-outlined">chevron_right</span>
-          </button>
         </div>
 
         <!-- YEAR VIEW -->
+        <!-- WEEK VIEW -->
+        <div id="view-week" class="cal-view">
+          <div class="cal-nav">
+            <button id="btn-week-today" class="btn btn-ghost btn-sm-text" data-i18n="btn_today">Hoje</button>
+            <div class="cal-nav-btns">
+              <button id="btn-prev-week" class="btn btn-ghost btn-icon-sm">
+                <span class="material-symbols-outlined">chevron_left</span>
+              </button>
+              <div id="week-title" class="cal-title"></div>
+              <button id="btn-next-week" class="btn btn-ghost btn-icon-sm">
+                <span class="material-symbols-outlined">chevron_right</span>
+              </button>
+            </div>
+          </div>
+          <!-- Um único container com rolagem: cabeçalho fixo (sticky) + grade,
+               assim as colunas ficam sempre alinhadas. -->
+          <div id="week-body" class="week-body">
+            <div class="week-top">
+              <!-- Cabeçalho dos dias -->
+              <div id="week-head" class="week-head"></div>
+              <!-- Faixa "dia todo": eventos sem horário, feriados e finanças -->
+              <div id="week-allday" class="week-allday"></div>
+            </div>
+            <!-- Grade de horários (30 em 30 min) -->
+            <div id="week-grid" class="week-grid"></div>
+          </div>
+        </div>
+
         <div id="view-year" class="cal-view">
           <div class="cal-nav" style="display: flex; justify-content: space-between; align-items: center; width: 100%;">
             <button id="btn-back-to-month" class="btn btn-ghost btn-sm-text" data-i18n="btn_back_month"
@@ -1050,6 +1098,26 @@
         </div>
 
       </main>
+
+      <!-- BOTTOM NAVIGATION (mobile) — substitui o header em telas pequenas -->
+      <nav id="bottom-nav" class="bottom-nav" aria-label="Navegação">
+        <button type="button" class="bottom-nav-item active" data-view="month">
+          <span class="bottom-nav-icon"><span class="material-symbols-outlined">calendar_view_month</span></span>
+          <span class="bottom-nav-label" data-i18n="btn_month">Mês</span>
+        </button>
+        <button type="button" class="bottom-nav-item" data-view="week">
+          <span class="bottom-nav-icon"><span class="material-symbols-outlined">view_week</span></span>
+          <span class="bottom-nav-label" data-i18n="btn_week">Semana</span>
+        </button>
+        <button type="button" class="bottom-nav-item" data-view="year">
+          <span class="bottom-nav-icon"><span class="material-symbols-outlined">grid_view</span></span>
+          <span class="bottom-nav-label" data-i18n="btn_year">Ano</span>
+        </button>
+        <button type="button" class="bottom-nav-item" id="bottom-nav-menu">
+          <span class="bottom-nav-icon"><span class="material-symbols-outlined">menu</span></span>
+          <span class="bottom-nav-label" data-i18n="bottom_nav_menu">Menu</span>
+        </button>
+      </nav>
     </div>
 
   </div>
@@ -1490,10 +1558,10 @@
 
         <div style="display:flex; align-items:center; gap:8px;">
           <button id="btn-new-transaction-modal" class="btn btn-primary"
-            style="height:34px; padding:0 12px; font-size:0.78rem; border-radius:10px; gap:4px;"
-            onclick="window.openTransactionForm(null, null)">
+            style="height:34px; padding:0 12px; font-size:0.78rem; border-radius:10px; gap:4px;">
             <span class="material-symbols-outlined" style="font-size:16px;">add</span>
-            <span data-i18n="btn_new_transaction">Nova Transação</span>
+            <span class="txt-full" data-i18n="btn_new_transaction">Nova Transação</span>
+            <span class="txt-short" data-i18n="btn_new_short">Nova</span>
           </button>
           <button id="btn-close-finances" class="btn btn-ghost btn-icon-sm modal-close">
             <span class="material-symbols-outlined">close</span>

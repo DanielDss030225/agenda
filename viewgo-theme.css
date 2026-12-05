@@ -1,0 +1,1686 @@
+/* =====================================================================
+   VIEWGO THEME — camada de design espelhando o app Flutter ViewGo 2.0
+   (lib/core/theme.dart + widgets). Carregar DEPOIS de style.css e dos
+   <style> inline. Só altera aparência (cores, fontes, raios, sombras,
+   estados); não mexe em layout/dimensões estruturais.
+   ===================================================================== */
+
+/* ---------- TOKENS (AppTheme) ---------- */
+:root {
+  /* Superfícies */
+  --vg-bg: #F8FAFC;
+  --vg-surface: #FFFFFF;
+  --vg-card: #FFFFFF;
+  --vg-card-hover: #F1F5F9;
+
+  /* Acento */
+  --vg-accent: #7C3AED;
+  --vg-accent-light: #6D28D9;
+  --vg-accent-deep: #5B21B6;
+  --vg-accent-glow: rgba(124, 58, 237, .082);   /* 0x157C3AED */
+  --vg-border-accent: rgba(124, 58, 237, .208); /* 0x357C3AED */
+
+  /* Estados */
+  --vg-success: #059669;
+  --vg-success-bg: rgba(5, 150, 105, .078);
+  --vg-danger: #DC2626;
+  --vg-danger-bg: rgba(220, 38, 38, .07);
+  --vg-warning: #D97706;
+
+  /* Texto */
+  --vg-text-primary: #0F172A;
+  --vg-text-secondary: #475569;
+  --vg-text-muted: #94A3B8;
+
+  /* Bordas */
+  --vg-border: #E2E8F0;
+  --vg-border-strong: #CBD5E1;
+
+  /* Raios (BorderRadius.circular) */
+  --vg-r-xs: 6px;
+  --vg-r-sm: 8px;
+  --vg-r-md: 10px;   /* botões */
+  --vg-r-input: 12px;
+  --vg-r-cta: 14px;  /* botão submit */
+  --vg-r-card: 16px;
+  --vg-r-pill: 20px;
+  --vg-r-sheet: 22px;
+
+  /* Sombras (Flutter usa elevation 0 + glow roxo em hover/foco) */
+  --vg-shadow-none: none;
+  --vg-shadow-hover: 0 4px 16px rgba(124, 58, 237, .08);
+  --vg-shadow-focus: 0 2px 12px rgba(124, 58, 237, .15);
+  --vg-shadow-cta: 0 6px 20px rgba(124, 58, 237, .35);
+  --vg-shadow-sheet: 0 -10px 30px rgba(15, 23, 42, .12);
+  --vg-shadow-dialog: 0 10px 30px rgba(15, 23, 42, .18);
+
+  /* Movimento (Material 3 standard / emphasized) */
+  --vg-ease: cubic-bezier(.2, 0, 0, 1);
+  --vg-ease-emph: cubic-bezier(.05, .7, .1, 1);
+  --vg-dur: 200ms;
+
+  --vg-font: 'Inter', system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+
+  /* ---- Remapeia os tokens existentes da agenda ---- */
+  --bg: var(--vg-bg);
+  --surface: var(--vg-surface);
+  --surface2: var(--vg-card-hover);
+  --border: var(--vg-border);
+  --border2: var(--vg-border-strong);
+  --text: var(--vg-text-primary);
+  --text2: var(--vg-text-secondary);
+  --text3: var(--vg-text-muted);
+  --primary: var(--vg-accent);
+  --primary-lt: #F0EBF9;
+  --primary-dk: var(--vg-accent-light);
+  --danger: var(--vg-danger);
+  --danger-lt: #FEE2E2;
+  --green: var(--vg-success);
+  --green-lt: #D1FAE5;
+  --red: var(--vg-danger);
+  --red-lt: #FEE2E2;
+  --shadow-sm: 0 1px 2px rgba(15, 23, 42, .04);
+  --shadow: 0 4px 16px rgba(15, 23, 42, .06);
+  --shadow-lg: var(--vg-shadow-dialog);
+  --radius: var(--vg-r-card);
+  --radius-sm: var(--vg-r-md);
+  --radius-lg: var(--vg-r-pill);
+  --font: var(--vg-font);
+}
+
+/* ---------- TIPOGRAFIA (GoogleFonts.interTextTheme) ---------- */
+html,
+body {
+  font-family: var(--vg-font);
+  background: var(--vg-bg);
+  color: var(--vg-text-primary);
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+  text-rendering: optimizeLegibility;
+  font-feature-settings: 'cv11', 'ss01';
+}
+
+h1, h2, h3, h4,
+.modal-title,
+.cal-title,
+.menu-brand-name,
+.lp-title {
+  font-weight: 700;
+  letter-spacing: -0.02em;
+  color: var(--vg-text-primary);
+}
+
+.cal-title { font-weight: 800; letter-spacing: -0.03em; }
+.modal-title { font-size: 1.05rem; font-weight: 700; }
+.modal-subtitle { color: var(--vg-text-muted); font-weight: 500; }
+.modal-desc { color: var(--vg-text-secondary); }
+
+/* Ícones no estilo Icons.*_rounded do Flutter */
+.material-symbols-outlined {
+  font-variation-settings: 'FILL' 0, 'wght' 450, 'GRAD' 0, 'opsz' 24;
+}
+
+/* ---------- APP BAR (appBarTheme: surface, elevation 0) ---------- */
+.app-header {
+  background: var(--vg-surface);
+  border-bottom: 1px solid var(--vg-border);
+  box-shadow: none;
+}
+
+.scale-bar { border-top-color: var(--vg-border); }
+
+.scale-label {
+  font-weight: 700;
+  color: var(--vg-text-muted);
+  letter-spacing: .08em;
+}
+
+.events-count { font-weight: 500; color: var(--vg-text-muted); }
+
+/* ---------- SEGMENTED / VIEW SWITCHER (_SegmentButton do ViewGo) ---------- */
+.view-switcher {
+  background: var(--vg-card-hover);
+  border: 1px solid var(--vg-border);
+  border-radius: var(--vg-r-input);
+  padding: 3px;
+  gap: 3px;
+}
+
+.view-btn {
+  border-radius: var(--vg-r-sm);
+  font-weight: 600;
+  color: var(--vg-text-secondary);
+  transition: background var(--vg-dur) var(--vg-ease), color var(--vg-dur) var(--vg-ease), box-shadow var(--vg-dur) var(--vg-ease);
+}
+
+.view-btn:hover { color: var(--vg-text-primary); }
+
+.view-btn.active {
+  background: var(--vg-accent);
+  color: #fff;
+  box-shadow: 0 2px 8px rgba(124, 58, 237, .25);
+}
+
+/* ---------- BOTÕES (ElevatedButton / OutlinedButton / TextButton) ---------- */
+.btn {
+  border-radius: var(--vg-r-md);
+  font-weight: 600;
+  letter-spacing: .01em;
+  transition: background var(--vg-dur) var(--vg-ease),
+              color var(--vg-dur) var(--vg-ease),
+              border-color var(--vg-dur) var(--vg-ease),
+              box-shadow var(--vg-dur) var(--vg-ease),
+              transform 120ms var(--vg-ease);
+}
+
+.btn:active { transform: scale(.97); }
+
+.btn:focus-visible {
+  box-shadow: 0 0 0 3px var(--vg-border-accent) !important;
+}
+
+/* ElevatedButton: accent, foreground branco, elevation 0 */
+.btn-primary {
+  background: linear-gradient(135deg, var(--vg-accent), var(--vg-accent-light));
+  color: #fff;
+  box-shadow: none;
+}
+
+.btn-primary:hover {
+  background: linear-gradient(135deg, var(--vg-accent-light), var(--vg-accent));
+  box-shadow: var(--vg-shadow-cta);
+}
+
+/* OutlinedButton: fg accentLight, borda borderAccent */
+.btn-outline {
+  background: transparent;
+  color: var(--vg-accent-light);
+  border: 1px solid var(--vg-border-accent);
+}
+
+.btn-outline:hover {
+  background: var(--vg-accent-glow);
+  border-color: var(--vg-accent);
+}
+
+/* TextButton */
+.btn-ghost {
+  background: transparent;
+  color: var(--vg-text-secondary);
+}
+
+.btn-ghost:hover {
+  background: var(--vg-card-hover);
+  color: var(--vg-text-primary);
+}
+
+/* Chip de acento (accentGlow + borderAccent) */
+.btn-ghost-violet {
+  background: var(--vg-accent-glow);
+  color: var(--vg-accent-light);
+  border: 1px solid var(--vg-border-accent);
+  font-weight: 700;
+}
+
+.btn-ghost-violet:hover {
+  background: rgba(124, 58, 237, .14);
+}
+
+.btn-danger {
+  background: var(--vg-danger);
+  color: #fff;
+}
+
+.btn-danger:hover {
+  background: #B91C1C;
+  box-shadow: 0 6px 20px rgba(220, 38, 38, .3);
+}
+
+.btn-danger-ghost { color: var(--vg-danger); }
+.btn-danger-ghost:hover { background: var(--vg-danger-bg); }
+
+/* IconButton */
+.btn-icon { border-radius: var(--vg-r-md); }
+.btn-icon-sm { border-radius: var(--vg-r-sm); }
+
+/* CTA grande = _SubmitButton (52px, raio 14, w700) */
+.btn-lg {
+  min-height: 52px;
+  border-radius: var(--vg-r-cta);
+  font-size: .95rem;
+  font-weight: 700;
+  letter-spacing: .02em;
+}
+
+.side-menu .btn-full { border-radius: var(--vg-r-cta); font-weight: 600; }
+
+/* Botões de navegação do mês */
+.btn-nav-abs {
+  background: linear-gradient(135deg, var(--vg-accent), var(--vg-accent-light));
+  border: none;
+  box-shadow: 0 4px 14px rgba(124, 58, 237, .3);
+}
+
+/* ---------- FAB (Material 3: squircle 16px) ---------- */
+.btn-agent-fab,
+.fab-main-btn {
+  border-radius: var(--vg-r-card) !important;
+  background: linear-gradient(135deg, var(--vg-accent), var(--vg-accent-light)) !important;
+  box-shadow: 0 8px 22px rgba(124, 58, 237, .35) !important;
+}
+
+.fab-sub-btn {
+  border-radius: var(--vg-r-input) !important;
+}
+
+.fab-label {
+  font-weight: 600;
+  border-radius: var(--vg-r-sm);
+}
+
+/* ---------- INPUTS (_AuthTextField do ViewGo) ----------
+   Réplica do TextFormField do login_screen.dart:
+   - Label 12px w600: textSecondary  -> accent no foco
+   - Campo: fill surface, borda 1px #E2E8F0, raio 12, padding 14/16, texto 14px w400
+   - Foco:  fill accent 3%, borda 1.5px accent, sombra 0 2 12 accent 15%
+   - Saída (blur): volta ao estado normal com a mesma animação (200ms)
+   - Erro: borda danger 60%; erro + foco: borda 1.5px danger
+   A borda de 1.5px no foco é compensada no padding (-.5px) para o
+   conteúdo não "pular", igual ao Flutter.
+*/
+:root {
+  --vg-input-h-pad: 16px;
+  --vg-input-v-pad: 14px;
+  --vg-input-fill-focus: rgba(124, 58, 237, .03);
+  --vg-input-anim: border-color var(--vg-dur) var(--vg-ease),
+                   border-width var(--vg-dur) var(--vg-ease),
+                   background-color var(--vg-dur) var(--vg-ease),
+                   box-shadow var(--vg-dur) var(--vg-ease),
+                   color var(--vg-dur) var(--vg-ease);
+}
+
+/* Label acima do campo (AnimatedDefaultTextStyle) */
+.field-label,
+.login-footer .field-label,
+.form-group label {
+  font-size: .8rem;               /* ≈12px */
+  font-weight: 600;
+  color: var(--vg-text-secondary);
+  margin-left: 0;
+  margin-bottom: 0;
+  transition: color var(--vg-dur) var(--vg-ease);
+}
+
+.field-group { gap: 6px; }        /* SizedBox(height: 6) */
+.form-group label { margin-bottom: 6px; }
+
+.field-group:focus-within .field-label,
+.login-footer .field-group:focus-within .field-label,
+.form-group:focus-within label {
+  color: var(--vg-accent);
+}
+
+/* Estado normal (enabledBorder) — também o estado de "saída"/blur */
+.field-input,
+.login-footer .field-input,
+.form-group input,
+.form-group select,
+.form-group textarea,
+.auth-card input {
+  width: 100%;
+  border: 1px solid var(--vg-border);
+  border-radius: var(--vg-r-input);
+  padding: var(--vg-input-v-pad) var(--vg-input-h-pad);
+  background-color: var(--vg-surface);
+  color: var(--vg-text-primary);
+  font-family: var(--vg-font);
+  font-size: 14px;
+  font-weight: 400;
+  line-height: 1.4;
+  box-shadow: 0 2px 12px rgba(124, 58, 237, 0);
+  outline: none;
+  -webkit-appearance: none;
+  appearance: none;
+  transition: var(--vg-input-anim);
+}
+
+/* Hint */
+.field-input::placeholder,
+.search-input::placeholder,
+.form-group input::placeholder,
+.form-group textarea::placeholder,
+.auth-card input::placeholder {
+  color: var(--vg-text-muted);
+  font-size: 14px;
+  font-weight: 400;
+  opacity: 1;
+}
+
+/* Foco (focusedBorder + sombra do AnimatedContainer) */
+.field-input:focus,
+.login-footer .field-input:focus,
+.form-group input:focus,
+.form-group select:focus,
+.form-group textarea:focus,
+.auth-card input:focus {
+  border: 1.5px solid var(--vg-accent);
+  padding: calc(var(--vg-input-v-pad) - .5px) calc(var(--vg-input-h-pad) - .5px);
+  background-color: var(--vg-input-fill-focus);
+  box-shadow: 0 2px 12px rgba(124, 58, 237, .15);
+}
+
+/* Erro (errorBorder / focusedErrorBorder) */
+.field-input.error,
+.login-footer .field-input.error {
+  border-color: rgba(220, 38, 38, .6);
+}
+
+.field-input.error:focus,
+.login-footer .field-input.error:focus {
+  border-color: var(--vg-danger);
+  box-shadow: 0 2px 12px rgba(220, 38, 38, .12);
+}
+
+.form-error,
+.field-error {
+  color: var(--vg-danger);
+  font-weight: 500;
+  font-size: .8rem;
+}
+
+/* Desabilitado */
+.field-input:disabled,
+.form-group input:disabled {
+  background-color: var(--vg-card-hover);
+  color: var(--vg-text-muted);
+  cursor: not-allowed;
+}
+
+/* Autofill do navegador sem fundo amarelo */
+.field-input:-webkit-autofill,
+.field-input:-webkit-autofill:hover,
+.field-input:-webkit-autofill:focus {
+  -webkit-text-fill-color: var(--vg-text-primary);
+  -webkit-box-shadow: 0 0 0 1000px var(--vg-surface) inset;
+  caret-color: var(--vg-accent);
+}
+
+.field-input,
+.search-input { caret-color: var(--vg-accent); }
+
+/* Textarea */
+.field-textarea,
+.form-group textarea {
+  min-height: 96px;
+  resize: vertical;
+}
+
+/* Select com seta (DropdownButton) — cinza normal, roxa no foco */
+.field-select,
+.form-group select {
+  cursor: pointer;
+  padding-right: 42px;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='20' height='20' viewBox='0 0 24 24' fill='%2394A3B8'%3E%3Cpath d='M7.41 8.59 12 13.17l4.59-4.58L18 10l-6 6-6-6z'/%3E%3C/svg%3E");
+  background-repeat: no-repeat;
+  background-position: right 12px center;
+  background-size: 20px;
+}
+
+.field-select:focus,
+.form-group select:focus {
+  padding-right: 41.5px;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='20' height='20' viewBox='0 0 24 24' fill='%237C3AED'%3E%3Cpath d='M7.41 8.59 12 13.17l4.59-4.58L18 10l-6 6-6-6z'/%3E%3C/svg%3E");
+}
+
+/* Campo com ícone à esquerda (prefixIcon: 18px, muted -> accent) */
+.recovery-field-input,
+.recovery-field-input:focus {
+  padding-left: 44px !important;
+}
+
+.recovery-input-icon {
+  left: 13px;
+  font-size: 18px !important;
+  color: var(--vg-text-muted);
+  transition: color var(--vg-dur) var(--vg-ease);
+}
+
+.recovery-input-wrap:focus-within .recovery-input-icon { color: var(--vg-accent); }
+
+/* Login admin (adm.html) mantém o texto centralizado e espaçamento */
+.auth-card input { text-align: center; margin: 20px 0; }
+
+/* Barra de busca: o wrapper faz o papel do campo */
+.search-bar {
+  background-color: var(--vg-surface);
+  border: 1px solid var(--vg-border);
+  border-radius: var(--vg-r-input);
+  padding: var(--vg-input-v-pad) var(--vg-input-h-pad) var(--vg-input-v-pad) 12px;
+  gap: 8px;
+  box-shadow: 0 2px 12px rgba(124, 58, 237, 0);
+  transition: var(--vg-input-anim);
+}
+
+.search-bar .material-symbols-outlined {
+  font-size: 18px;
+  color: var(--vg-text-muted) !important;
+  transition: color var(--vg-dur) var(--vg-ease);
+}
+
+.search-bar:focus-within {
+  border: 1.5px solid var(--vg-accent);
+  padding: calc(var(--vg-input-v-pad) - .5px) calc(var(--vg-input-h-pad) - .5px) calc(var(--vg-input-v-pad) - .5px) 11.5px;
+  background-color: var(--vg-input-fill-focus);
+  box-shadow: 0 2px 12px rgba(124, 58, 237, .15);
+}
+
+.search-bar:focus-within .material-symbols-outlined { color: var(--vg-accent) !important; }
+
+.search-input {
+  font-size: 14px;
+  font-weight: 400;
+  color: var(--vg-text-primary);
+  background: transparent;
+}
+
+/* Escala de texto em telas largas (textScaler 1.15 / 1.22) */
+@media (min-width: 861px) {
+  .field-input, .login-footer .field-input, .search-input,
+  .form-group input, .form-group select, .form-group textarea { font-size: 15px; }
+}
+
+/* ---------- CHIPS / CATEGORIAS (FilterChip do ViewGo) ---------- */
+.cat-btn {
+  border: 1px solid var(--vg-border);
+  border-radius: var(--vg-r-md);
+  background: var(--vg-surface);
+  color: var(--vg-text-secondary);
+  font-weight: 600;
+  transition: all var(--vg-dur) var(--vg-ease);
+}
+
+.cat-btn:hover { background: var(--vg-card-hover); }
+
+.cat-btn.active {
+  border-color: var(--vg-border-accent);
+  background: var(--vg-accent-glow);
+  color: var(--vg-accent-light);
+}
+
+/* ---------- CARDS (cardTheme: elevation 0, r16, borda 1px) ---------- */
+.event-item,
+.work-status-card,
+.year-summary-card {
+  border-radius: var(--vg-r-card);
+  border: 1px solid var(--vg-border);
+  box-shadow: none;
+}
+
+.event-item {
+  transition: background var(--vg-dur) var(--vg-ease),
+              box-shadow var(--vg-dur) var(--vg-ease),
+              border-color var(--vg-dur) var(--vg-ease),
+              transform 120ms var(--vg-ease);
+}
+
+.event-item:hover {
+  background: var(--vg-card-hover);
+  box-shadow: var(--vg-shadow-hover);
+}
+
+.event-item:active { transform: scale(.99); }
+
+.year-summary-card .label {
+  font-weight: 700;
+  letter-spacing: .04em;
+}
+
+.year-summary-card .value {
+  font-weight: 800;
+  letter-spacing: -0.02em;
+}
+
+/* ---------- CALENDÁRIO ---------- */
+.cal-weekdays {
+  background: var(--vg-surface);
+  border-color: var(--vg-border);
+}
+
+.cal-weekdays > div {
+  font-weight: 700;
+  color: var(--vg-text-muted);
+  letter-spacing: .06em;
+}
+
+.month-slide { background: var(--vg-border); }
+
+.day-cell { background: var(--vg-surface); }
+.day-cell.work-day,
+.day-cell.off-day { background: var(--vg-surface); }
+
+.day-cell.other-month,
+.day-cell.other-month.work-day,
+.day-cell.other-month.off-day { background: var(--vg-bg); }
+
+.day-cell:active { background: var(--vg-accent-glow); }
+
+.day-num { font-weight: 600; }
+
+.day-cell.today {
+  background: var(--vg-accent-glow);
+  border: 1.5px solid var(--vg-accent);
+}
+
+.day-cell.today .day-num {
+  color: var(--vg-accent);
+  font-weight: 800;
+}
+
+.day-cell.selected { outline: 2px solid var(--vg-accent); }
+
+.cal-title:active { background: var(--vg-accent-glow); }
+
+/* ---------- BOTTOM SHEET / MODAIS ---------- */
+.modal-overlay {
+  background: rgba(15, 23, 42, .45);
+}
+
+.modal-sheet {
+  border-radius: var(--vg-r-sheet) var(--vg-r-sheet) 0 0;
+  box-shadow: var(--vg-shadow-sheet);
+  animation-timing-function: var(--vg-ease-emph);
+}
+
+.modal-sheet-full {
+  border-radius: var(--vg-r-pill) var(--vg-r-pill) 0 0;
+}
+
+.modal-handle {
+  width: 40px;
+  height: 4px;
+  border-radius: 2px;
+  background: var(--vg-border);
+  margin-top: 12px;
+}
+
+.modal-header { border-bottom: 1px solid var(--vg-border); }
+
+.form-actions { border-top-color: var(--vg-border); }
+
+/* Diálogos centralizados (desktop) seguem o estilo isWide do ViewGo */
+@media (min-width: 900px) {
+  .modal-sheet {
+    box-shadow: var(--vg-shadow-dialog);
+  }
+}
+
+/* ---------- MENU LATERAL (Drawer) ---------- */
+.side-menu-overlay { background: rgba(15, 23, 42, .4); }
+
+.side-menu {
+  box-shadow: 10px 0 30px rgba(15, 23, 42, .08);
+  border-right: 1px solid var(--vg-border);
+}
+
+.side-menu-header { border-bottom-color: var(--vg-border); }
+
+/* ---------- TOAST (SnackBar arredondado) ---------- */
+.toast {
+  border: 1px solid var(--vg-border);
+  border-radius: var(--vg-r-card);
+  box-shadow: 0 10px 30px rgba(15, 23, 42, .12);
+}
+
+.toast-icon { border-radius: var(--vg-r-input); }
+
+/* ---------- SELETOR DE IDIOMA ---------- */
+.lp-card { border-radius: var(--vg-r-pill); }
+
+.lp-flag-btn {
+  border-radius: var(--vg-r-card);
+  border-color: var(--vg-border);
+}
+
+.lp-flag-btn.selected {
+  border-color: var(--vg-accent);
+  background: var(--vg-accent-glow);
+}
+
+.lp-confirm-btn {
+  min-height: 52px;
+  border-radius: var(--vg-r-cta);
+  font-weight: 700;
+  background: linear-gradient(135deg, var(--vg-accent), var(--vg-accent-light));
+}
+
+.lp-confirm-btn:hover:not(:disabled) { box-shadow: var(--vg-shadow-cta); }
+
+.lang-toggle-btn {
+  border-radius: var(--vg-r-md);
+  border-color: var(--vg-border);
+  font-weight: 600;
+}
+
+/* ---------- FLATPICKR ---------- */
+.flatpickr-calendar {
+  border-radius: var(--vg-r-card) !important;
+  border: 1px solid var(--vg-border) !important;
+  box-shadow: var(--vg-shadow-dialog) !important;
+}
+
+.flatpickr-day.selected,
+.flatpickr-day.selected:hover {
+  background: var(--vg-accent) !important;
+  border-color: var(--vg-accent) !important;
+}
+
+.flatpickr-day.today { border-color: var(--vg-accent) !important; }
+
+/* ---------- SCROLLBAR ---------- */
+::-webkit-scrollbar-thumb {
+  background: var(--vg-border-strong);
+  border-radius: 999px;
+}
+
+::-webkit-scrollbar-thumb:hover { background: var(--vg-text-muted); }
+
+/* ---------- SELEÇÃO ---------- */
+::selection {
+  background: rgba(124, 58, 237, .18);
+  color: var(--vg-text-primary);
+}
+
+/* ---------- ESCALA DE TEXTO RESPONSIVA (MaterialApp.builder) ---------- */
+@media (min-width: 861px) {
+  html, body { font-size: 15.5px; }
+}
+
+@media (min-width: 1201px) {
+  html, body { font-size: 16px; }
+}
+
+/* =====================================================================
+   LOGIN — BANNER (_BrandingPanel do ViewGo)
+   - Imagem banner.png em "cover", escurecida 40% (ColorFilter darken)
+   - Grade de pontos branca 7% a cada 28px (_DotGridPainter)
+   - Desktop (>=900px): painel esquerdo, conteúdo alinhado embaixo/esquerda
+   - Mobile: banner atrás do topo, o formulário sobe como bottom sheet
+   ===================================================================== */
+:root {
+  --vg-banner: url("banner.png");
+  --vg-banner-overlay: linear-gradient(180deg,
+      rgba(0, 0, 0, .40) 0%,
+      rgba(0, 0, 0, .40) 45%,
+      rgba(17, 10, 40, .72) 100%);
+  --vg-dot-grid: radial-gradient(circle, rgba(255, 255, 255, .07) 1.5px, transparent 1.6px);
+}
+
+/* Texto do hero sobre a imagem */
+.login-hero { position: relative; isolation: isolate; }
+
+.login-hero::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: var(--vg-dot-grid);
+  background-size: 28px 28px;
+  pointer-events: none;
+  z-index: -1;
+}
+
+.login-hero .login-title {
+  color: #fff;
+  font-weight: 800;
+  letter-spacing: -1px;
+  text-shadow: 0 2px 16px rgba(0, 0, 0, .25);
+}
+
+.login-title-accent { color: #C4B5FD; }
+
+.login-hero .login-sub {
+  color: rgba(255, 255, 255, .85);
+  opacity: 1;
+  font-weight: 500;
+  line-height: 1.5;
+  text-shadow: 0 1px 10px rgba(0, 0, 0, .25);
+}
+
+.login-logo {
+  background: rgba(255, 255, 255, .95);
+  border-radius: var(--vg-r-card);
+  padding: 6px;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, .25);
+  filter: none;
+}
+
+/* Badges (_StatBadge) — só no desktop */
+.login-hero-badges { display: none; }
+
+.login-hero-badge {
+  display: flex;
+  flex-direction: column;
+  padding: 10px 16px;
+  background: rgba(255, 255, 255, .12);
+  border: 1px solid rgba(255, 255, 255, .2);
+  border-radius: var(--vg-r-input);
+  -webkit-backdrop-filter: blur(6px);
+  backdrop-filter: blur(6px);
+}
+
+.login-hero-badge strong {
+  font-size: 20px;
+  font-weight: 800;
+  color: #fff;
+  letter-spacing: -.5px;
+  line-height: 1.2;
+}
+
+.login-hero-badge small {
+  font-size: 11px;
+  font-weight: 500;
+  color: rgba(255, 255, 255, .65);
+}
+
+/* ---------- MOBILE (< 900px) ---------- */
+@media (max-width: 899px) {
+  #login-screen {
+    background: var(--vg-banner-overlay), var(--vg-banner) center 30% / cover no-repeat, var(--vg-accent-deep);
+  }
+
+  .login-footer {
+    border: none;
+    box-shadow: 0 -10px 30px rgba(15, 23, 42, .18);
+    border-radius: var(--vg-r-sheet) var(--vg-r-sheet) 0 0;
+  }
+}
+
+/* ---------- DESKTOP (>= 900px) ---------- */
+@media (min-width: 900px) {
+  #login-screen { background: var(--vg-bg); }
+
+  .login-hero {
+    flex: 1 1 50%;
+    max-width: 50%;
+    align-items: flex-start;
+    justify-content: flex-end;
+    text-align: left;
+    padding: 48px;
+    background: var(--vg-banner-overlay), var(--vg-banner) center / cover no-repeat, var(--vg-accent-deep);
+    box-shadow: none;
+  }
+
+  .login-hero .login-logo { margin-bottom: 24px; }
+
+  .login-hero .login-title {
+    font-size: 52px;
+    letter-spacing: -2px;
+    line-height: 1;
+    margin-bottom: 16px;
+  }
+
+  .login-hero .login-sub {
+    font-size: 18px;
+    max-width: 440px;
+  }
+
+  .login-hero-badges {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 16px;
+    margin-top: 40px;
+  }
+
+  /* Painel do formulário (direita) */
+  .login-footer {
+    flex: 1 1 50%;
+    background: var(--vg-bg);
+    padding: 32px 52px;
+  }
+
+  .login-footer .login-form { max-width: 420px; }
+}
+
+/* ---------- LOGIN — "Não tem uma conta? Cadastre-se grátis." ----------
+   (_ModeToggleRow do ViewGo: link em accent w700)
+   Mobile: pergunta e link empilhados, sem ultrapassar a largura da tela.
+   Vale para todas as variações (login/cadastro, PT/EN), pois o JS sempre
+   gera "texto + <span>link</span>" dentro de #txt-toggle. */
+#txt-toggle > span { font-weight: 700; }
+
+@media (max-width: 899px) {
+  #btn-toggle-mode {
+    white-space: normal;
+    height: auto;
+    max-width: 100%;
+    padding: 8px 12px;
+    line-height: 1.4;
+  }
+
+  #txt-toggle {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 2px;
+    text-align: center;
+  }
+
+  #txt-toggle > span { display: block; }
+}
+
+/* ---------- MODAL FINANÇAS — botão "Nova Transação" ----------
+   Mobile mostra só "Nova"; desktop mostra o texto completo. */
+#btn-new-transaction-modal .txt-short { display: none; }
+
+@media (max-width: 899px) {
+  #btn-new-transaction-modal .txt-full { display: none; }
+  #btn-new-transaction-modal .txt-short { display: inline; }
+}
+
+/* ---------- BARRA DE FINANÇAS (#finance-global-summary) — MOBILE ----------
+   Os estilos são inline no HTML, por isso o uso de !important.
+   - padding simétrico (o "x" fica no canto, sobre o último card)
+   - 3 cards de mesma altura, conteúdo centralizado, valores que cabem
+   - sub-métricas ocupam a largura toda (ignora os slots ocultos) */
+@media (max-width: 899px) {
+  #finance-global-summary {
+    gap: 8px !important;
+    padding: 10px 12px !important;
+  }
+
+  #btn-close-global-finance {
+    top: 4px !important;
+    right: 4px !important;
+    z-index: 2;
+  }
+
+  /* Cards principais: Receitas / Despesas / Final */
+  #finance-global-summary > div:not(.finance-submetrics):not(#carry-over-container) {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 4px;
+    min-width: 0;
+    padding: 8px 4px !important;
+  }
+
+  #finance-global-summary > div:not(.finance-submetrics):not(#carry-over-container) > div:first-child {
+    font-size: .6rem !important;
+    font-weight: 700;
+    letter-spacing: .04em;
+    line-height: 1.2;
+  }
+
+  #glb-total-income,
+  #glb-total-expenses,
+  #glb-total-balance {
+    font-size: .85rem !important;
+    font-weight: 700;
+    line-height: 1.2 !important;
+    white-space: nowrap;
+    font-variant-numeric: tabular-nums;
+    letter-spacing: -.02em;
+  }
+
+  /* Sub-métricas: Pagas / Pendentes (+ postergação, se visível) */
+  #finance-global-summary .finance-submetrics {
+    display: flex !important;
+    flex-wrap: wrap;
+    gap: 8px !important;
+  }
+
+  #finance-global-summary .finance-submetrics > div {
+    flex: 1 1 calc(50% - 4px);
+    min-width: 0;
+    padding: 6px 4px !important;
+  }
+
+  #finance-global-summary .finance-submetrics > div > div:first-child,
+  #finance-global-summary .finance-submetrics [id^="lbl-mirror"] {
+    font-weight: 700;
+    letter-spacing: .04em;
+  }
+
+  #glb-total-paid,
+  #glb-total-pending,
+  #val-mirror-out,
+  #val-mirror-in {
+    font-size: .8rem !important;
+    font-weight: 600;
+    white-space: nowrap;
+    font-variant-numeric: tabular-nums;
+  }
+}
+
+/* ---------- MENU LATERAL — ícones e textos pretos ----------
+   Todos os itens (.btn-outline) em preto (textPrimary #0F172A), inclusive
+   SVGs (currentColor) e o "Painel Admin" (cor inline). O item ativo
+   (.btn-primary: Início / Agente AI) continua roxo com texto branco. */
+.side-menu-content .btn:not(.btn-primary),
+.side-menu-content .btn:not(.btn-primary) .material-symbols-outlined,
+.side-menu-content .btn:not(.btn-primary) svg {
+  color: var(--vg-text-primary) !important;
+}
+
+.side-menu-content .btn:not(.btn-primary) svg { fill: currentColor; }
+
+.side-menu-content .btn:not(.btn-primary):hover {
+  background: var(--vg-card-hover);
+  color: var(--vg-text-primary) !important;
+}
+
+#btn-admin-panel { border-color: var(--vg-border) !important; }
+/* ---------- ÁREA DO CALENDÁRIO (dias da semana + grade + setas) ----------
+   Mantém o mesmo comportamento flex de antes (a grade ocupa o restante da
+   altura) e serve de referência de posição para as setas. */
+.month-calendar-area {
+  position: relative;
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+}
+
+/* Setas centralizadas verticalmente na grade, recuadas das bordas */
+.month-calendar-area .btn-nav-abs {
+  top: 50%;
+}
+
+.month-calendar-area #btn-prev-month-abs { left: 16px; right: auto; }
+.month-calendar-area #btn-next-month-abs { right: 16px; left: auto; }
+
+/* ---------- SETAS DE MÊS — estilo carrossel (telas grandes com mouse) ----------
+   Ocultas por padrão; aparecem com fade + deslize SOMENTE com o mouse sobre
+   a área do calendário (não na finance bar nem no cabeçalho do mês).
+   Também aparecem no foco via teclado. Telas de toque não são afetadas. */
+@media (min-width: 900px) and (hover: hover) and (pointer: fine) {
+  .month-calendar-area .btn-nav-abs {
+    opacity: 0;
+    visibility: hidden;
+    pointer-events: none;
+    transition: opacity 250ms var(--vg-ease),
+                transform 250ms var(--vg-ease),
+                visibility 0s linear 250ms,
+                box-shadow var(--vg-dur) var(--vg-ease);
+  }
+
+  /* Estado oculto: levemente deslocadas PARA DENTRO (não para trás da sidebar) */
+  .month-calendar-area #btn-prev-month-abs { transform: translate(8px, -50%); }
+  .month-calendar-area #btn-next-month-abs { transform: translate(-8px, -50%); }
+
+  .month-calendar-area:hover .btn-nav-abs,
+  .month-calendar-area .btn-nav-abs:focus-visible {
+    opacity: 1;
+    visibility: visible;
+    pointer-events: auto;
+    transform: translate(0, -50%);
+    transition: opacity 250ms var(--vg-ease),
+                transform 250ms var(--vg-ease),
+                visibility 0s,
+                box-shadow var(--vg-dur) var(--vg-ease);
+  }
+
+  .month-calendar-area .btn-nav-abs:hover {
+    box-shadow: 0 6px 20px rgba(124, 58, 237, .45);
+  }
+
+  .month-calendar-area .btn-nav-abs:active {
+    transform: translate(0, -50%) scale(.92);
+  }
+}
+
+/* =====================================================================
+   VISUALIZAÇÃO DE SEMANA (#view-week)
+   Grade de 7 dias × 48 intervalos de 30 min. Cabeçalho + faixa "Dia todo"
+   ficam fixos (sticky) dentro do mesmo container com rolagem da grade, para
+   as colunas permanecerem alinhadas.
+   ===================================================================== */
+#view-week {
+  --wk-slot: 26px;     /* altura de 30 minutos */
+  --wk-gutter: 56px;   /* coluna de horários */
+}
+
+.week-body {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  overflow-x: hidden;
+  position: relative;
+  background: var(--vg-surface);
+  border-top: 1px solid var(--vg-border);
+  -webkit-overflow-scrolling: touch;
+}
+
+.week-top {
+  position: sticky;
+  top: 0;
+  z-index: 6;
+  background: var(--vg-surface);
+  border-bottom: 1px solid var(--vg-border);
+  box-shadow: 0 2px 6px rgba(15, 23, 42, .04);
+}
+
+.week-head,
+.week-allday,
+.week-grid {
+  display: grid;
+  grid-template-columns: var(--wk-gutter) repeat(7, minmax(0, 1fr));
+}
+
+/* ---- Cabeçalho dos dias ---- */
+.week-dayhead {
+  appearance: none;
+  border: none;
+  background: transparent;
+  font-family: var(--vg-font);
+  cursor: pointer;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+  padding: 8px 2px 6px;
+  border-left: 1px solid var(--vg-border);
+  transition: background var(--vg-dur) var(--vg-ease);
+  min-width: 0;
+}
+
+.week-dayhead:hover { background: var(--vg-card-hover); }
+
+.week-dow {
+  font-size: .66rem;
+  font-weight: 700;
+  letter-spacing: .06em;
+  text-transform: uppercase;
+  color: var(--vg-text-muted);
+}
+
+.week-dnum {
+  width: 32px;
+  height: 32px;
+  border-radius: 50%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 1.05rem;
+  font-weight: 700;
+  color: var(--vg-text-primary);
+  transition: background var(--vg-dur) var(--vg-ease);
+}
+
+.week-dayhead.today .week-dow { color: var(--vg-accent); }
+
+.week-dayhead.today .week-dnum {
+  background: linear-gradient(135deg, var(--vg-accent), var(--vg-accent-light));
+  color: #fff;
+  box-shadow: 0 4px 12px rgba(124, 58, 237, .3);
+}
+
+.week-work {
+  font-size: .52rem;
+  font-weight: 700;
+  letter-spacing: .04em;
+  text-transform: uppercase;
+}
+
+.week-work.work { color: var(--vg-danger); }
+.week-work.off { color: var(--vg-success); }
+
+/* ---- Faixa "Dia todo" ---- */
+.week-allday { border-top: 1px solid var(--vg-border); }
+
+.week-allday-label {
+  display: flex;
+  align-items: flex-start;
+  justify-content: flex-end;
+  padding: 6px 6px 0 0;
+  font-size: .58rem;
+  font-weight: 700;
+  letter-spacing: .04em;
+  text-transform: uppercase;
+  color: var(--vg-text-muted);
+  text-align: right;
+  line-height: 1.2;
+}
+
+.week-allday-cell {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 3px;
+  min-height: 28px;
+  min-width: 0;
+  border-left: 1px solid var(--vg-border);
+}
+
+.week-allday-cell.today { background: var(--vg-accent-glow); }
+
+.week-chip {
+  appearance: none;
+  border: none;
+  font-family: var(--vg-font);
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  width: 100%;
+  min-width: 0;
+  padding: 3px 6px;
+  border-radius: var(--vg-r-xs);
+  border-left: 3px solid var(--c, var(--vg-accent));
+  background: color-mix(in srgb, var(--c, var(--vg-accent)) 14%, #fff);
+  color: color-mix(in srgb, var(--c, var(--vg-accent)) 75%, #0F172A);
+  font-size: .64rem;
+  font-weight: 600;
+  line-height: 1.25;
+  text-align: left;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  cursor: pointer;
+  transition: box-shadow var(--vg-dur) var(--vg-ease), filter var(--vg-dur) var(--vg-ease);
+}
+
+.week-chip:hover {
+  filter: brightness(.97);
+  box-shadow: 0 2px 8px rgba(15, 23, 42, .08);
+}
+
+.week-holiday {
+  --c: #f97316;
+  background: #f97316;
+  color: #fff;
+  cursor: default;
+}
+
+.week-fin-amount { font-weight: 800; flex-shrink: 0; font-variant-numeric: tabular-nums; }
+.week-fin-desc { overflow: hidden; text-overflow: ellipsis; font-weight: 500; }
+
+.week-chip.done,
+.week-event.done {
+  opacity: .55;
+  text-decoration: line-through;
+}
+
+.week-more {
+  appearance: none;
+  border: none;
+  background: transparent;
+  font-family: var(--vg-font);
+  font-size: .62rem;
+  font-weight: 700;
+  color: var(--vg-accent);
+  text-align: left;
+  padding: 1px 4px;
+  cursor: pointer;
+  border-radius: var(--vg-r-xs);
+}
+
+.week-more:hover { background: var(--vg-accent-glow); }
+
+/* ---- Grade de horários ---- */
+.week-grid {
+  position: relative;
+  height: calc(48 * var(--wk-slot));
+}
+
+.week-times { position: relative; }
+
+.week-time {
+  position: absolute;
+  right: 8px;
+  transform: translateY(-50%);
+  font-size: .64rem;
+  font-weight: 600;
+  color: var(--vg-text-secondary);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  pointer-events: none;
+}
+
+.week-time.half {
+  font-size: .58rem;
+  font-weight: 500;
+  color: var(--vg-text-muted);
+}
+
+.week-col {
+  position: relative;
+  min-width: 0;
+  border-left: 1px solid var(--vg-border);
+  cursor: pointer;
+  /* linha cheia a cada hora, linha clara a cada 30 min */
+  background-image:
+    linear-gradient(to bottom, var(--vg-border) 1px, transparent 1px),
+    linear-gradient(to bottom, rgba(226, 232, 240, .55) 1px, transparent 1px);
+  background-size: 100% calc(var(--wk-slot) * 2), 100% calc(var(--wk-slot) * 2);
+  background-position: 0 0, 0 var(--wk-slot);
+  transition: background-color var(--vg-dur) var(--vg-ease);
+}
+
+.week-col:hover { background-color: rgba(241, 245, 249, .6); }
+.week-col.today { background-color: var(--vg-accent-glow); }
+
+/* ---- Cards de eventos ---- */
+.week-event {
+  appearance: none;
+  border: none;
+  font-family: var(--vg-font);
+  position: absolute;
+  z-index: 1;
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  padding: 4px 6px;
+  border-radius: var(--vg-r-sm);
+  border-left: 3px solid var(--c, var(--vg-accent));
+  background: color-mix(in srgb, var(--c, var(--vg-accent)) 16%, #fff);
+  color: color-mix(in srgb, var(--c, var(--vg-accent)) 70%, #0F172A);
+  text-align: left;
+  overflow: hidden;
+  cursor: pointer;
+  box-shadow: 0 1px 2px rgba(15, 23, 42, .06);
+  transition: box-shadow var(--vg-dur) var(--vg-ease), transform 120ms var(--vg-ease);
+}
+
+.week-event:hover {
+  z-index: 3;
+  box-shadow: 0 6px 16px rgba(15, 23, 42, .14);
+}
+
+.week-event:active { transform: scale(.98); }
+
+.week-event-time {
+  font-size: .6rem;
+  font-weight: 600;
+  opacity: .85;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.week-event-title {
+  font-size: .7rem;
+  font-weight: 700;
+  line-height: 1.25;
+  overflow: hidden;
+  display: -webkit-box;
+  -webkit-line-clamp: 3;
+  -webkit-box-orient: vertical;
+  word-break: break-word;
+}
+
+.week-event.short {
+  flex-direction: row;
+  align-items: center;
+  gap: 4px;
+  padding: 0 6px;
+}
+
+.week-event.short .week-event-title {
+  -webkit-line-clamp: 1;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  display: block;
+}
+
+/* ---- Linha do horário atual ---- */
+.week-now {
+  position: absolute;
+  left: 0;
+  right: 0;
+  height: 2px;
+  background: #EF4444;
+  z-index: 4;
+  pointer-events: none;
+}
+
+.week-now::before {
+  content: "";
+  position: absolute;
+  left: -5px;
+  top: -4px;
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  background: #EF4444;
+}
+
+/* ---- Mobile ---- */
+@media (max-width: 899px) {
+  #view-week {
+    --wk-slot: 24px;
+    --wk-gutter: 42px;
+  }
+
+  .week-dayhead { padding: 6px 0 4px; }
+  .week-dow { font-size: .58rem; letter-spacing: .02em; }
+  .week-dnum { width: 26px; height: 26px; font-size: .9rem; }
+  .week-work { font-size: .46rem; }
+
+  .week-allday-label { font-size: .5rem; padding-right: 4px; }
+  .week-allday-cell { padding: 2px 1px; }
+  .week-chip { padding: 2px 3px; font-size: .56rem; border-left-width: 2px; }
+  .week-fin-desc { display: none; }   /* só o valor cabe na coluna */
+
+  .week-time { right: 4px; font-size: .56rem; }
+  .week-time.half { font-size: .5rem; }
+
+  .week-event { padding: 2px 3px; border-left-width: 2px; border-radius: var(--vg-r-xs); }
+  .week-event-time { font-size: .5rem; }
+  .week-event-title { font-size: .58rem; }
+  .week-event.short { padding: 0 3px; }
+  .week-event.short .week-event-time { display: none; }
+}
+
+/* Seletor Mês/Semana/Ano do TOPO em telas estreitas: só o ícone nos inativos.
+   (Restrito ao .scale-bar para não afetar outros .view-btn, como Receita/Despesa.) */
+@media (max-width: 480px) {
+  .scale-bar .view-switcher .view-btn:not(.active) span:not(.material-symbols-outlined) { display: none; }
+  .scale-bar .view-switcher .view-btn { padding: 5px 8px; }
+}
+
+/* Receita / Despesa: botão inativo com texto e ícone escuros em qualquer tela */
+#trans-type-income:not(.active),
+#trans-type-expense:not(.active),
+#trans-type-income:not(.active) .material-symbols-outlined,
+#trans-type-expense:not(.active) .material-symbols-outlined {
+  color: var(--vg-text-secondary);
+}
+
+/* ---------- SEMANA — tags no mesmo tamanho das pílulas do mês ----------
+   O style.css tem "button { font-size: 18px !important }" e
+   "button span { font-size: 18px }", que inflavam chips e cards (são <button>).
+   Aqui forçamos o tamanho da .day-event-pill do mês: .58rem, padding 2px 5px,
+   raio 4px, line-height 1.3 — e os <span> internos herdam. */
+#view-week .week-chip,
+#view-week .week-more,
+#view-week .week-event {
+  font-size: .58rem !important;
+  line-height: 1.3;
+}
+
+#view-week .week-chip span,
+#view-week .week-event span,
+#view-week .week-more span {
+  font-size: inherit !important;
+}
+
+#view-week .week-chip {
+  padding: 2px 5px;
+  border-radius: 4px;
+  border-left-width: 2px;
+  gap: 3px;
+}
+
+#view-week .week-more { padding: 0 5px; }
+
+#view-week .week-allday-cell { gap: 1px; padding: 2px; min-height: 22px; }
+
+/* Cards da grade com a mesma escala de texto */
+#view-week .week-event {
+  padding: 2px 5px;
+  border-radius: 4px;
+  border-left-width: 2px;
+  gap: 0;
+}
+
+#view-week .week-event-time { font-size: .52rem !important; font-weight: 600; }
+#view-week .week-event-title { font-size: .58rem !important; font-weight: 700; line-height: 1.3; }
+#view-week .week-event.short { padding: 0 5px; }
+
+/* Cabeçalho dos dias: mantém os tamanhos definidos (button span não interfere) */
+#view-week .week-dow { font-size: .66rem !important; }
+#view-week .week-dnum { font-size: 1.05rem !important; }
+#view-week .week-work { font-size: .52rem !important; }
+
+@media (max-width: 899px) {
+  #view-week .week-chip { padding: 2px 3px; }
+  #view-week .week-event { padding: 1px 3px; }
+  #view-week .week-dow { font-size: .58rem !important; }
+  #view-week .week-dnum { font-size: .9rem !important; }
+  #view-week .week-work { font-size: .46rem !important; }
+}
+
+/* ---------- SEMANA — título resumido em telas menores ----------
+   Desktop: "10 – 16 de jan. de 2027" | Mobile: "10–16, jan, 2027" */
+#week-title .wk-title-short { display: none; }
+
+@media (max-width: 899px) {
+  #week-title .wk-title-full { display: none; }
+  #week-title .wk-title-short { display: inline; }
+  #week-title {
+    text-transform: none;   /* mantém "jan" minúsculo como no exemplo */
+  }
+}
+
+/* Título longo quebra linha em vez de ultrapassar a largura da tela.
+   A área das setas encolhe (min-width: 0) e só o título quebra; as setas
+   ficam sempre com o mesmo tamanho, centralizadas na vertical. */
+#view-week .cal-nav { gap: 8px; }
+
+#view-week .cal-nav-btns {
+  flex: 1 1 auto;
+  min-width: 0;
+  justify-content: flex-end;
+}
+
+#view-week .cal-nav-btns .btn { flex-shrink: 0; }
+
+#week-title {
+  min-width: 0;
+  white-space: normal;
+  overflow-wrap: break-word;
+  text-align: center;
+  line-height: 1.2;
+}
+
+#week-title span { white-space: normal; }
+
+#view-week #btn-week-today { flex-shrink: 0; }
+
+@media (max-width: 899px) {
+  #week-title { padding: 4px 8px; font-size: 1.1rem; }
+}
+
+/* =====================================================================
+   SIDEBAR — expandir/recolher com o mouse (desktop, classe .hover-mode)
+   - Ocupa sempre 88px no layout; ao expandir vai a 290px POR CIMA do
+     conteúdo (margem negativa), então o calendário não redimensiona.
+   - Ícones ficam parados (centralizados nos 88px); os textos aparecem com
+     fade conforme a largura cresce. Sobrescreve o .collapsed do style.css.
+   ===================================================================== */
+@media (min-width: 900px) {
+  .side-menu.hover-mode {
+    width: 290px !important;
+    flex: 0 0 auto;
+    margin-right: -202px;               /* 290 - 88: não empurra o conteúdo */
+    z-index: 600;                       /* acima do header e das setas do mês */
+    overflow: hidden;
+    transition: width 260ms var(--vg-ease),
+                margin-right 260ms var(--vg-ease),
+                box-shadow 260ms var(--vg-ease);
+  }
+
+  .side-menu.hover-mode.collapsed {
+    width: 88px !important;
+    margin-right: 0;
+  }
+
+  .side-menu.hover-mode:not(.collapsed) {
+    box-shadow: 12px 0 32px rgba(15, 23, 42, .14);
+  }
+
+  .side-menu.hover-mode .side-menu-content { overflow-x: hidden; }
+
+  /* Cabeçalho: logo sempre no mesmo lugar */
+  .side-menu.hover-mode .side-menu-header,
+  .side-menu.hover-mode.collapsed .side-menu-header {
+    justify-content: flex-start !important;
+    padding: 16px 14px !important;
+  }
+
+  .side-menu.hover-mode .logo-area,
+  .side-menu.hover-mode.collapsed .logo-area {
+    justify-content: flex-start;
+    width: auto;
+    cursor: default !important;
+  }
+
+  /* Botões: mesmo layout recolhido e expandido (ícone fixo a 32px da borda) */
+  .side-menu.hover-mode .header-actions .btn,
+  .side-menu.hover-mode.collapsed .header-actions .btn {
+    justify-content: flex-start !important;
+    width: 100% !important;
+    height: auto !important;
+    padding-left: 32px !important;
+    padding-right: 16px !important;
+    white-space: nowrap;
+    border-radius: 0 !important;
+  }
+
+  .side-menu.hover-mode .header-actions .btn .material-symbols-outlined,
+  .side-menu.hover-mode .header-actions .btn > svg,
+  .side-menu.hover-mode .header-actions .btn > div {
+    flex-shrink: 0;
+    margin-right: 12px !important;
+    margin-left: 0 !important;
+  }
+
+  /* Textos: continuam no layout (sem "pulo"), só ficam invisíveis recolhidos */
+  .side-menu.hover-mode.collapsed .menu-brand-name,
+  .side-menu.hover-mode.collapsed .btn span:not(.material-symbols-outlined):not(.hidden),
+  .side-menu.hover-mode.collapsed .side-menu-content p {
+    display: revert !important;
+    opacity: 0;
+  }
+
+  .side-menu.hover-mode .menu-brand-name,
+  .side-menu.hover-mode .btn span:not(.material-symbols-outlined),
+  .side-menu.hover-mode .side-menu-content p {
+    white-space: nowrap;
+    transition: opacity 180ms var(--vg-ease) 60ms;
+  }
+
+  .side-menu.hover-mode.collapsed .menu-brand-name,
+  .side-menu.hover-mode.collapsed .btn span:not(.material-symbols-outlined),
+  .side-menu.hover-mode.collapsed .side-menu-content p {
+    transition: opacity 120ms var(--vg-ease);
+  }
+}
+
+@media (min-width: 900px) {
+  /* Mesma altura recolhido/expandido (o .collapsed antigo zerava o padding) */
+  .side-menu.hover-mode .header-actions .btn,
+  .side-menu.hover-mode.collapsed .header-actions .btn {
+    padding-top: 20px !important;
+    padding-bottom: 20px !important;
+  }
+
+  /* O .collapsed antigo zerava a margem dos ícones */
+  .side-menu.hover-mode.collapsed .header-actions .btn span.material-symbols-outlined,
+  .side-menu.hover-mode .header-actions .btn span.material-symbols-outlined {
+    margin: 0 12px 0 0 !important;
+  }
+}
+
+/* =====================================================================
+   MOBILE — header oculto + barra de navegação inferior (NavigationBar M3)
+   A barra fica no fluxo do .main-wrapper (abaixo do <main>), então o
+   calendário encolhe para caber; nada fica escondido atrás dela.
+   ===================================================================== */
+:root { --vg-bottom-nav-h: 68px; }
+
+.bottom-nav { display: none; }
+
+@media (max-width: 899px) {
+  .app-header { display: none !important; }
+
+  .bottom-nav {
+    display: flex;
+    flex-shrink: 0;
+    align-items: stretch;
+    justify-content: space-around;
+    height: calc(var(--vg-bottom-nav-h) + var(--safe-bottom, 0px));
+    padding: 0 4px var(--safe-bottom, 0px);
+    background: var(--vg-surface);
+    border-top: 1px solid var(--vg-border);
+    box-shadow: 0 -4px 16px rgba(15, 23, 42, .05);
+    z-index: 100;
+  }
+
+  .bottom-nav-item {
+    appearance: none;
+    border: none;
+    background: transparent;
+    font-family: var(--vg-font);
+    flex: 1 1 0;
+    min-width: 0;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 4px;
+    padding: 6px 0;
+    cursor: pointer;
+    color: var(--vg-text-secondary);
+    -webkit-tap-highlight-color: transparent;
+  }
+
+  /* Indicador em pílula atrás do ícone (como no Flutter/M3) */
+  .bottom-nav-icon {
+    width: 56px;
+    height: 30px;
+    border-radius: 15px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    transition: background 220ms var(--vg-ease), transform 120ms var(--vg-ease);
+  }
+
+  .bottom-nav-icon .material-symbols-outlined {
+    font-size: 24px !important;
+    font-variation-settings: 'FILL' 0, 'wght' 450, 'GRAD' 0, 'opsz' 24;
+    transition: color 220ms var(--vg-ease);
+  }
+
+  .bottom-nav-label {
+    font-size: 12px !important;
+    font-weight: 600;
+    line-height: 1;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    max-width: 100%;
+    transition: color 220ms var(--vg-ease);
+  }
+
+  .bottom-nav-item.active .bottom-nav-icon {
+    background: rgba(124, 58, 237, .14);
+  }
+
+  .bottom-nav-item.active .bottom-nav-icon .material-symbols-outlined {
+    color: var(--vg-accent);
+    font-variation-settings: 'FILL' 1, 'wght' 500, 'GRAD' 0, 'opsz' 24;
+  }
+
+  .bottom-nav-item.active .bottom-nav-label {
+    color: var(--vg-accent);
+    font-weight: 700;
+  }
+
+  .bottom-nav-item:active .bottom-nav-icon { transform: scale(.92); }
+
+  /* Elementos fixos na base sobem acima da barra */
+  .fab-wrapper {
+    bottom: calc(var(--vg-bottom-nav-h) + var(--safe-bottom, 0px) + 16px) !important;
+  }
+
+  .btn-agent-fab {
+    bottom: calc(var(--vg-bottom-nav-h) + var(--safe-bottom, 0px) + 16px) !important;
+  }
+
+  .toast-container {
+    bottom: calc(var(--vg-bottom-nav-h) + var(--safe-bottom, 0px) + 12px);
+  }
+
+  /* A barra já trata a área segura; o swiper não precisa reservar de novo */
+  .month-slide { padding-bottom: 0; }
+}

@@ -678,12 +678,8 @@ function initApp() {
     applyMask('settings-phone', 'phone');
     applyMask('verify-phone', 'phone');
 
-    // Inicializa estado do sidebar no Desktop (sempre espandido por padrão)
-    if (window.innerWidth >= 900) {
-      document.getElementById('side-menu')?.classList.remove('collapsed');
-      const sideBtnIcon = document.querySelector('#btn-collapse-sidebar span');
-      if (sideBtnIcon) sideBtnIcon.style.transform = 'rotate(0deg)';
-    }
+    // Sidebar no desktop: inicia recolhida e expande/recolhe com o mouse
+    initSidebarHover();
 
     // Pequeno delay para não sobrepor outras modais iniciais
     setTimeout(() => {
@@ -1246,6 +1242,8 @@ function refreshCalendar() {
   if (S.viewMode === 'month') {
     renderMonthView();
     updateGlobalFinanceSummary();
+  } else if (S.viewMode === 'week') {
+    renderWeekView();
   } else if (S.viewMode === 'year') {
     renderYearView();
   } else if (S.viewMode === 'ai') {
@@ -1540,6 +1538,335 @@ function initMonthSwiper(year) {
   }
 }
 
+// ======================== WEEK VIEW ========================
+// Semana de domingo a sábado. Eventos com horário viram cards posicionados
+// na grade (intervalos de 30 min); eventos sem horário, feriados e finanças
+// (que não têm horário) ficam na faixa "Dia todo" de cada dia.
+const WEEK_SLOT_MIN = 30;
+const WEEK_DAY_MIN = 24 * 60;
+const WEEK_DEFAULT_DURATION = 60; // evento sem hora de término
+const WEEK_ALLDAY_MAX = 3;        // itens visíveis por dia na faixa "Dia todo"
+let _weekNowTimer = null;
+let _weekScrolledKey = null;
+let _weekItems = { events: [], finances: [] };
+
+function getWeekStart(d) {
+  const s = new Date(d.getFullYear(), d.getMonth(), d.getDate());
+  s.setDate(s.getDate() - s.getDay());
+  return s;
+}
+
+function weekTimeToMin(t) {
+  if (!t || !/^\d{1,2}:\d{2}$/.test(t)) return null;
+  const [h, m] = t.split(':').map(Number);
+  if (h > 23 || m > 59) return null;
+  return h * 60 + m;
+}
+
+function weekMinToTime(m) {
+  return String(Math.floor(m / 60)).padStart(2, '0') + ':' + String(m % 60).padStart(2, '0');
+}
+
+function fmtWeekTitle(start) {
+  const end = new Date(start);
+  end.setDate(end.getDate() + 6);
+  const locale = typeof i18n !== 'undefined' ? i18n.t('locale') : 'pt-BR';
+  const full = { day: 'numeric', month: 'short', year: 'numeric' };
+  if (start.getMonth() === end.getMonth()) {
+    return `${start.getDate()} – ${end.toLocaleDateString(locale, full)}`;
+  }
+  if (start.getFullYear() === end.getFullYear()) {
+    return `${start.toLocaleDateString(locale, { day: 'numeric', month: 'short' })} – ${end.toLocaleDateString(locale, full)}`;
+  }
+  return `${start.toLocaleDateString(locale, full)} – ${end.toLocaleDateString(locale, full)}`;
+}
+
+/** Título resumido (telas menores): "10–16, jan, 2027" — mês sempre com 3 letras.
+ *  Semana entre meses: "27–2, dez–jan, 2027"; entre anos: "27–2, dez–jan, 2026–27". */
+function fmtWeekTitleShort(start) {
+  const end = new Date(start);
+  end.setDate(end.getDate() + 6);
+  const locale = typeof i18n !== 'undefined' ? i18n.t('locale') : 'pt-BR';
+  const mon = (d) => d.toLocaleDateString(locale, { month: 'short' }).replace('.', '').slice(0, 3);
+  const days = `${start.getDate()}–${end.getDate()}`;
+  const months = start.getMonth() === end.getMonth() ? mon(start) : `${mon(start)}–${mon(end)}`;
+  const years = start.getFullYear() === end.getFullYear()
+    ? String(end.getFullYear())
+    : `${start.getFullYear()}–${String(end.getFullYear()).slice(2)}`;
+  return `${days}, ${months}, ${years}`;
+}
+
+/** Faixa de minutos {s, e} que o evento ocupa no dia ds, ou null se for "dia todo". */
+function getWeekEventRange(ev, ds) {
+  const startMin = weekTimeToMin(ev.time);
+  if (startMin === null) return null;
+  let endMin = weekTimeToMin(ev.endTime);
+
+  // Evento único que atravessa vários dias: 1º dia até 24h, último a partir de 0h,
+  // dias intermediários ficam em "Dia todo".
+  const isSpan = (!ev.recurrence || ev.recurrence === 'none') && ev.endDate && ev.endDate !== ev.date;
+  if (isSpan) {
+    const isFirst = ds === ev.date;
+    const isLast = ds === ev.endDate;
+    if (!isFirst && !isLast) return null;
+    const s = isFirst ? startMin : 0;
+    let e = isLast ? (endMin ?? WEEK_DAY_MIN) : WEEK_DAY_MIN;
+    if (e <= s) e = Math.min(s + WEEK_DEFAULT_DURATION, WEEK_DAY_MIN);
+    return { s, e };
+  }
+
+  if (endMin === null || endMin <= startMin) endMin = Math.min(startMin + WEEK_DEFAULT_DURATION, WEEK_DAY_MIN);
+  return { s: startMin, e: endMin };
+}
+
+/** Distribui blocos sobrepostos lado a lado (lane = coluna, lanes = total no grupo). */
+function layoutWeekBlocks(blocks) {
+  blocks.sort((a, b) => a.s - b.s || b.e - a.e);
+  const clusters = [];
+  let cluster = [];
+  let clusterEnd = -1;
+  blocks.forEach(b => {
+    const visEnd = Math.max(b.e, b.s + WEEK_SLOT_MIN);
+    if (cluster.length && b.s >= clusterEnd) {
+      clusters.push(cluster);
+      cluster = [];
+      clusterEnd = -1;
+    }
+    cluster.push(b);
+    clusterEnd = Math.max(clusterEnd, visEnd);
+  });
+  if (cluster.length) clusters.push(cluster);
+
+  clusters.forEach(c => {
+    const laneEnds = [];
+    c.forEach(b => {
+      const visEnd = Math.max(b.e, b.s + WEEK_SLOT_MIN);
+      let lane = laneEnds.findIndex(end => end <= b.s);
+      if (lane === -1) { lane = laneEnds.length; laneEnds.push(visEnd); }
+      else laneEnds[lane] = visEnd;
+      b.lane = lane;
+    });
+    c.forEach(b => { b.lanes = laneEnds.length; });
+  });
+  return blocks;
+}
+
+function financeColor(t) {
+  if (t.type === 'postponed' || (t.desc && t.desc.includes('Déficit'))) return '#6d28d9';
+  return t.type === 'income' ? '#16a34a' : '#dc2626';
+}
+
+function renderWeekView() {
+  const head = $('week-head');
+  const allday = $('week-allday');
+  const grid = $('week-grid');
+  if (!head || !allday || !grid) return;
+
+  const t = (k) => typeof i18n !== 'undefined' ? i18n.t(k) : k;
+  const wd = typeof i18n !== 'undefined' ? i18n.t('weekdays') : ['Dom', 'Seg', 'Ter', 'Qua', 'Qui', 'Sex', 'Sáb'];
+  const dayMore = t('day_more') || 'mais';
+  const start = getWeekStart(S.currentDate);
+  const todayStr = toDateStr(new Date());
+  const days = Array.from({ length: 7 }, (_, i) => new Date(start.getFullYear(), start.getMonth(), start.getDate() + i));
+
+  $('week-title').innerHTML =
+    `<span class="wk-title-full">${escHtml(fmtWeekTitle(start))}</span>` +
+    `<span class="wk-title-short">${escHtml(fmtWeekTitleShort(start))}</span>`;
+  _weekItems = { events: [], finances: [] };
+
+  // ---- Cabeçalho dos dias ----
+  let headHtml = '<div class="week-gutter"></div>';
+  days.forEach(d => {
+    const ds = toDateStr(d);
+    const ws = getWorkStatus(d, S.userScale);
+    headHtml += `
+      <button type="button" class="week-dayhead${ds === todayStr ? ' today' : ''}" data-date="${ds}">
+        <span class="week-dow">${escHtml(wd[d.getDay()])}</span>
+        <span class="week-dnum">${d.getDate()}</span>
+        ${ws ? `<span class="week-work ${ws.isOff ? 'off' : 'work'}">${escHtml(t(ws.isOff ? 'badge_off' : 'badge_work'))}</span>` : ''}
+      </button>`;
+  });
+  head.innerHTML = headHtml;
+
+  // ---- Faixa "Dia todo" + blocos com horário ----
+  let alldayHtml = `<div class="week-gutter week-allday-label">${escHtml(t('week_all_day'))}</div>`;
+  let colsHtml = '';
+
+  days.forEach(d => {
+    const ds = toDateStr(d);
+    const evs = getEventsForDate(d).filter(e => !e.isIgnored);
+    const trs = getTransactionsForDate(d).filter(tr => !tr.isIgnored);
+    const holiday = isHoliday(d);
+
+    const alldayItems = [];
+    const blocks = [];
+
+    if (holiday) alldayItems.push(`<div class="week-chip week-holiday" title="${escHtml(holiday)}">${escHtml(holiday)}</div>`);
+
+    evs.forEach(ev => {
+      const idx = _weekItems.events.push({ ev, date: d }) - 1;
+      const range = getWeekEventRange(ev, ds);
+      if (!range) {
+        alldayItems.push(`
+          <button type="button" class="week-chip week-ev-chip${ev.completed ? ' done' : ''}" data-ev="${idx}"
+            style="--c:${catColor(ev.category)}" title="${escHtml(ev.title || '')}">${escHtml(ev.title || '')}</button>`);
+      } else {
+        blocks.push({ ...range, ev, idx });
+      }
+    });
+
+    trs.forEach(tr => {
+      const idx = _weekItems.finances.push({ t: tr, date: d }) - 1;
+      const sign = tr.type === 'income' ? '+' : '-';
+      const label = `${sign} ${formatVal(tr.amount)} ${tr.desc || ''}`;
+      alldayItems.push(`
+        <button type="button" class="week-chip week-fin-chip${tr.checked ? ' done' : ''}" data-fin="${idx}"
+          style="--c:${financeColor(tr)}" title="${escHtml(label)}">
+          <span class="week-fin-amount">${sign}${escHtml(formatVal(tr.amount))}</span>
+          <span class="week-fin-desc">${escHtml(tr.desc || '')}</span>
+        </button>`);
+    });
+
+    const visible = alldayItems.slice(0, WEEK_ALLDAY_MAX).join('');
+    const more = alldayItems.length > WEEK_ALLDAY_MAX
+      ? `<button type="button" class="week-more" data-date="${ds}">+${alldayItems.length - WEEK_ALLDAY_MAX} ${escHtml(dayMore)}</button>`
+      : '';
+    alldayHtml += `<div class="week-allday-cell${ds === todayStr ? ' today' : ''}">${visible}${more}</div>`;
+
+    // Cards de eventos com horário
+    const cards = layoutWeekBlocks(blocks).map(b => {
+      const top = (b.s / WEEK_DAY_MIN) * 100;
+      const height = (Math.max(b.e - b.s, WEEK_SLOT_MIN) / WEEK_DAY_MIN) * 100;
+      const width = 100 / b.lanes;
+      const left = b.lane * width;
+      const short = (b.e - b.s) <= WEEK_SLOT_MIN;
+      const startLbl = weekMinToTime(b.s);
+      const endLbl = b.e >= WEEK_DAY_MIN ? '24:00' : weekMinToTime(b.e);
+      return `
+        <button type="button" class="week-event${short ? ' short' : ''}${b.ev.completed ? ' done' : ''}" data-ev="${b.idx}"
+          style="--c:${catColor(b.ev.category)}; top:${top}%; height:${height}%; left:calc(${left}% + 2px); width:calc(${width}% - 4px);"
+          title="${escHtml(`${startLbl} – ${endLbl} ${b.ev.title || ''}`)}">
+          <span class="week-event-time">${startLbl}${short ? '' : ` – ${endLbl}`}</span>
+          <span class="week-event-title">${escHtml(b.ev.title || '')}</span>
+        </button>`;
+    }).join('');
+
+    colsHtml += `<div class="week-col${ds === todayStr ? ' today' : ''}" data-date="${ds}">${cards}</div>`;
+  });
+  allday.innerHTML = alldayHtml;
+
+  // ---- Coluna de horários (30 em 30 min) + colunas dos dias ----
+  let timesHtml = '<div class="week-times">';
+  for (let m = 0; m < WEEK_DAY_MIN; m += WEEK_SLOT_MIN) {
+    timesHtml += `<div class="week-time${m % 60 ? ' half' : ''}" style="top:${(m / WEEK_DAY_MIN) * 100}%">${m === 0 ? '' : weekMinToTime(m)}</div>`;
+  }
+  timesHtml += '</div>';
+  grid.innerHTML = timesHtml + colsHtml;
+
+  updateWeekNowLine();
+  startWeekNowTimer();
+
+  // Rola até um horário útil só ao abrir/trocar de semana (não em cada sincronização)
+  const weekKey = toDateStr(start);
+  if (_weekScrolledKey !== weekKey) {
+    _weekScrolledKey = weekKey;
+    const body = $('week-body');
+    const top = body.querySelector('.week-top');
+    const isCurrentWeek = days.some(d => toDateStr(d) === todayStr);
+    const now = new Date();
+    const targetMin = isCurrentWeek ? Math.max(0, now.getHours() * 60 + now.getMinutes() - 60) : 7 * 60;
+    requestAnimationFrame(() => {
+      body.scrollTop = grid.offsetTop - (top ? top.offsetHeight : 0) + (targetMin / WEEK_DAY_MIN) * grid.offsetHeight;
+    });
+  }
+}
+
+/** Linha vermelha do horário atual na coluna de hoje. */
+function updateWeekNowLine() {
+  const grid = $('week-grid');
+  if (!grid) return;
+  grid.querySelectorAll('.week-now').forEach(n => n.remove());
+  const col = grid.querySelector(`.week-col[data-date="${toDateStr(new Date())}"]`);
+  if (!col) return;
+  const now = new Date();
+  const line = document.createElement('div');
+  line.className = 'week-now';
+  line.style.top = `${((now.getHours() * 60 + now.getMinutes()) / WEEK_DAY_MIN) * 100}%`;
+  col.appendChild(line);
+}
+
+function startWeekNowTimer() {
+  if (_weekNowTimer) return;
+  _weekNowTimer = setInterval(() => {
+    if (S.viewMode !== 'week') { stopWeekNowTimer(); return; }
+    updateWeekNowLine();
+  }, 60000);
+}
+
+function stopWeekNowTimer() {
+  if (_weekNowTimer) clearInterval(_weekNowTimer);
+  _weekNowTimer = null;
+}
+
+function shiftWeek(delta) {
+  S.currentDate = new Date(S.currentDate.getFullYear(), S.currentDate.getMonth(), S.currentDate.getDate() + delta * 7);
+  refreshCalendar();
+}
+
+function initWeekView() {
+  const body = $('week-body');
+  if (!body || body.dataset.ready) return;
+  body.dataset.ready = '1';
+
+  if ($('btn-prev-week')) $('btn-prev-week').onclick = () => { play('click'); shiftWeek(-1); };
+  if ($('btn-next-week')) $('btn-next-week').onclick = () => { play('click'); shiftWeek(1); };
+  if ($('btn-week-today')) $('btn-week-today').onclick = () => { play('click'); S.currentDate = new Date(); _weekScrolledKey = null; refreshCalendar(); };
+
+  // Um único listener para cards, chips, cabeçalhos e horários vazios
+  body.addEventListener('click', (e) => {
+    const evEl = e.target.closest('[data-ev]');
+    if (evEl) {
+      const item = _weekItems.events[+evEl.dataset.ev];
+      if (item) { play('click'); S.editingEventId = item.ev.id; openEventForm(item.ev, item.date); }
+      return;
+    }
+    const finEl = e.target.closest('[data-fin]');
+    if (finEl) {
+      const item = _weekItems.finances[+finEl.dataset.fin];
+      if (item) { play('click'); window.openTransactionForm(item.date, item.t); }
+      return;
+    }
+    const dayEl = e.target.closest('.week-dayhead, .week-more');
+    if (dayEl) {
+      play('click');
+      openDayModal(new Date(dayEl.dataset.date + 'T12:00:00'));
+      return;
+    }
+    // Clique num horário vazio: novo evento já com data e hora preenchidas
+    const col = e.target.closest('.week-col');
+    if (col) {
+      const rect = col.getBoundingClientRect();
+      const y = Math.min(Math.max(e.clientY - rect.top, 0), rect.height - 1);
+      const startMin = Math.floor((y / rect.height) * (WEEK_DAY_MIN / WEEK_SLOT_MIN)) * WEEK_SLOT_MIN;
+      const d = new Date(col.dataset.date + 'T12:00:00');
+      play('click');
+      S.selectedDate = d;
+      openEventForm(null, d);
+      setFPValue('evt-time', weekMinToTime(startMin));
+      setFPValue('evt-end-time', weekMinToTime(Math.min(startMin + WEEK_SLOT_MIN, WEEK_DAY_MIN - 1)));
+    }
+  });
+
+  // Swipe horizontal (mobile) troca de semana
+  let sx = 0, sy = 0;
+  body.addEventListener('touchstart', (e) => { sx = e.touches[0].clientX; sy = e.touches[0].clientY; }, { passive: true });
+  body.addEventListener('touchend', (e) => {
+    const dx = e.changedTouches[0].clientX - sx;
+    const dy = e.changedTouches[0].clientY - sy;
+    if (Math.abs(dx) > 60 && Math.abs(dx) > Math.abs(dy) * 1.5) shiftWeek(dx < 0 ? 1 : -1);
+  }, { passive: true });
+}
+
 function renderYearView() {
   const year = S.currentDate.getFullYear();
   $('year-title').textContent = String(year);
@@ -1681,11 +2008,16 @@ function setView(mode) {
   S.viewMode = mode;
   // Update view containers visibility
   $('view-month').classList.toggle('active', mode === 'month');
+  $('view-week')?.classList.toggle('active', mode === 'week');
   $('view-year').classList.toggle('active', mode === 'year');
   $('viewAI').classList.toggle('active', mode === 'ai');
+  if (mode === 'week') { initWeekView(); _weekScrolledKey = null; }
+  else stopWeekNowTimer();
 
   // Update button active state
   $('btn-view-month').classList.toggle('active', mode === 'month');
+  $('btn-view-week')?.classList.toggle('active', mode === 'week');
+  document.querySelectorAll('#bottom-nav [data-view]').forEach(b => b.classList.toggle('active', b.dataset.view === mode));
   $('btn-view-year').classList.toggle('active', mode === 'year');
   $('btn-view-ai').classList.toggle('active', mode === 'ai');
 
@@ -2574,11 +2906,12 @@ document.addEventListener('DOMContentLoaded', () => {
   });
 
   $('btn-new-event').onclick = () => { window.closeAnyModal(); S.selectedDate = new Date(); openEventForm(); };
-  $('btn-new-transaction-side').onclick = () => { window.closeAnyModal(); window.openTransactionForm(new Date()); };
+  // "Nova Transação" (menu lateral e modal de finanças): sempre abre com a data vazia
+  $('btn-new-transaction-side').onclick = () => { window.closeAnyModal(); window.openTransactionForm(); };
   if ($('btn-new-transaction-modal')) {
     $('btn-new-transaction-modal').onclick = () => {
       window.closeAnyModal();
-      window.openTransactionForm(S.selectedDate || new Date());
+      window.openTransactionForm();
     };
   }
 
@@ -2599,14 +2932,18 @@ document.addEventListener('DOMContentLoaded', () => {
 
   $('btn-open-menu').onclick = () => toggleSideMenu(true);
   $('btn-close-menu').onclick = () => toggleSideMenu(false);
-  if ($('btn-collapse-sidebar')) {
-    $('btn-collapse-sidebar').onclick = () => window.toggleSidebar();
-  }
   $('side-menu-overlay').onclick = () => toggleSideMenu(false);
   $('btn-lang-picker').onclick = () => { window.closeAnyModal(); window.openLangPicker(); };
 
   $('btn-scale-settings').onclick = () => openScaleModal();
   $('btn-view-month').onclick = () => setView('month');
+  if ($('btn-view-week')) $('btn-view-week').onclick = () => setView('week');
+
+  // Barra de navegação inferior (mobile)
+  document.querySelectorAll('#bottom-nav [data-view]').forEach(b => {
+    b.onclick = () => { play('click'); setView(b.dataset.view); };
+  });
+  if ($('bottom-nav-menu')) $('bottom-nav-menu').onclick = () => { play('click'); toggleSideMenu(true); };
   $('btn-view-year').onclick = () => setView('year');
   $('btn-view-ai').onclick = () => setView('ai');
   $('btn-agent-side').onclick = () => { toggleSideMenu(false); setView('ai'); };
@@ -3648,7 +3985,12 @@ window.openTransactionForm = function (d = null, trans = null) {
     // Modo Novo
     if (titleEl) titleEl.textContent = t('finance_add') || 'Nova Transação';
     if (btnDel) btnDel.classList.add('hidden');
-    if ($('trans-date')) setFPValue('trans-date', toDateStr(d || new Date()));
+    // Só preenche a data quando uma foi informada (ex.: clique num dia do calendário).
+    // Sem data (ex.: botão "Nova" do modal de finanças) o campo abre vazio.
+    if ($('trans-date')) {
+      if (d) setFPValue('trans-date', toDateStr(d));
+      else $('trans-date').value = '';
+    }
 
     // Garantir que campos estão liberados
     ['trans-amount', 'trans-recurrence', 'trans-desc', 'trans-date'].forEach(id => {
@@ -3982,8 +4324,9 @@ function showPromotionalToasts() {
 // ======================== SIDEBAR COLLAPSE ========================
 window.toggleSidebar = (collapsed = null) => {
   const menu = document.getElementById('side-menu');
-  const btn = document.getElementById('btn-collapse-sidebar');
   if (!menu) return;
+  // No modo hover (desktop com mouse) quem expande/recolhe é o mouse
+  if (menu.classList.contains('hover-mode')) return;
 
   if (collapsed === null) {
     collapsed = !menu.classList.contains('collapsed');
@@ -3991,14 +4334,51 @@ window.toggleSidebar = (collapsed = null) => {
 
   menu.classList.toggle('collapsed', collapsed);
 
-  // Atualiza ícone do botão (rotação)
-  if (btn) {
-    const icon = btn.querySelector('span');
-    if (icon) icon.style.transform = collapsed ? 'rotate(180deg)' : 'rotate(0deg)';
-  }
-
   localStorage.setItem('agbizu_sidebar_collapsed', collapsed);
 
   // Forçar redimensionamento para alinhar componentes (ex: swiper)
   setTimeout(() => window.dispatchEvent(new Event('resize')), 300);
 };
+
+// ======================== SIDEBAR HOVER (DESKTOP) ========================
+// Em telas >= 900px com mouse: a sidebar inicia recolhida (só ícones) e
+// expande ao passar o mouse, recolhendo ao afastá-lo. Ela expande POR CIMA do
+// conteúdo (ver .hover-mode no viewgo-theme.css), sem redimensionar o calendário.
+// Navegação por teclado (Tab) também expande enquanto o foco estiver nela.
+function initSidebarHover() {
+  const menu = document.getElementById('side-menu');
+  if (!menu || menu.dataset.hoverReady) return;
+  menu.dataset.hoverReady = '1';
+
+  const mq = window.matchMedia('(min-width: 900px) and (hover: hover) and (pointer: fine)');
+  const OPEN_DELAY = 80;    // evita abrir ao cruzar a sidebar sem querer
+  const CLOSE_DELAY = 220;  // evita fechar ao escorregar o mouse para fora por um instante
+  let timer = null;
+
+  const setCollapsed = (collapsed, delay) => {
+    clearTimeout(timer);
+    timer = setTimeout(() => {
+      if (menu.classList.contains('hover-mode')) menu.classList.toggle('collapsed', collapsed);
+    }, delay);
+  };
+
+  const apply = () => {
+    clearTimeout(timer);
+    if (mq.matches) {
+      menu.classList.add('hover-mode', 'collapsed');
+    } else {
+      menu.classList.remove('hover-mode', 'collapsed');
+    }
+  };
+
+  menu.addEventListener('mouseenter', () => setCollapsed(false, OPEN_DELAY));
+  menu.addEventListener('mouseleave', () => setCollapsed(true, CLOSE_DELAY));
+  menu.addEventListener('focusin', () => setCollapsed(false, 0));
+  menu.addEventListener('focusout', (e) => {
+    if (!menu.contains(e.relatedTarget) && !menu.matches(':hover')) setCollapsed(true, CLOSE_DELAY);
+  });
+
+  if (mq.addEventListener) mq.addEventListener('change', apply);
+  else if (mq.addListener) mq.addListener(apply);
+  apply();
+}

@@ -183,6 +183,9 @@ select {
 
 /* Focused state only applies on small screens (mobile) */
 @media (max-width: 900px) {
+  #btn-scale-settings {
+    display: none !important;
+  }
   #login-screen.focused .login-hero {
     flex: 0;
     max-height: 0;
@@ -866,7 +869,6 @@ select {
   gap: 8px;
   border-top: 1px solid var(--border);
   height: 70px;
-  padding-left: 100px;
 }
 
 .scale-bar.hidden {
@@ -2478,47 +2480,6 @@ select {
     width: 100%;
   }
 
-  .side-menu.collapsed #btn-collapse-sidebar {
-    transform: none;
-  }
-
-  /* Estilo solicitado: Roxo com fundo branco (agora no header) */
-  #btn-collapse-sidebar {
-    position: absolute;
-    left: 0px;
-    /* Fica exatamente na emenda */
-    top: 0 !important;
-    transform: none !important;
-    z-index: 1000;
-
-    background: #ffffff !important;
-    color: var(--primary) !important;
-    border: none !important;
-    border-right: 1px solid var(--border) !important;
-    box-shadow: none !important;
-
-    border-radius: 0% !important;
-    width: 60px !important;
-    height: 70px !important;
-    display: flex !important;
-    align-items: center !important;
-    justify-content: center !important;
-    padding: 0 !important;
-    cursor: pointer;
-    transition: all 0.2s ease, left 0.3s cubic-bezier(0.4, 0, 0.2, 1);
-  }
-
-  #btn-collapse-sidebar:hover {
-    background: var(--bg) !important;
-    box-shadow: none !important;
-  }
-
-
-
-  /* Rotação tratada via JS para precisão total */
-  #btn-collapse-sidebar span {
-    transition: transform 0.3s ease;
-  }
 
   .side-menu-overlay {
     display: none !important;
