@@ -10,6 +10,21 @@
   <meta name="apple-mobile-web-app-status-bar-style" content="default" />
   <meta name="theme-color" content="#ffffff" />
   <title>Agenda</title>
+  <script>
+    // Seletor de idioma: só aparece na primeira visita (sem idioma salvo e sem sessão).
+    // Roda no <head> para o modal não piscar enquanto o resto da página carrega.
+    (function () {
+      try {
+        var lang = localStorage.getItem('agbizu_lang');
+        if (!lang && localStorage.getItem('agbizu_session')) {
+          // Usuário já logado de antes: assume o idioma padrão em vez de perguntar de novo
+          localStorage.setItem('agbizu_lang', 'pt');
+          lang = 'pt';
+        }
+        if (lang) document.documentElement.classList.add('lang-chosen');
+      } catch (e) { document.documentElement.classList.add('lang-chosen'); }
+    })();
+  </script>
   <link rel="icon" href="favicon.ico" type="image/x-icon" />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
@@ -56,6 +71,11 @@
       justify-content: center;
       padding: 24px;
       animation: lpFadeIn 0.35s ease both;
+    }
+
+    /* Idioma já escolhido: o seletor começa oculto (openLangPicker reabre via style inline) */
+    html.lang-chosen #lang-picker-overlay {
+      display: none;
     }
 
     #lang-picker-overlay.hide {

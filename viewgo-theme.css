@@ -2296,3 +2296,28 @@ h1, h2, h3, h4,
 }
 /* Mini-botões centralizados sobre o botão principal */
 .quick-fab-actions { margin-right: 4px; }
+
+/* =========================================================
+   MODAIS EM TELAS MAIORES — altura conforme o conteúdo
+   O style.css forçava min-height: 95vh em todos os modais,
+   deixando espaço branco vazio nos modais curtos.
+   ========================================================= */
+@media (min-width: 900px) {
+  .modal-sheet {
+    min-height: 0 !important;
+    height: auto;
+    max-height: 92vh !important;
+  }
+  /* O corpo rola quando o conteúdo passa da altura máxima */
+  .modal-sheet .modal-body {
+    flex: 1 1 auto;
+    min-height: 0;
+    overflow-y: auto;
+  }
+  /* Modais com conteúdo que muda de tamanho mantêm altura fixa
+     (evita a janela "pular" ao digitar/filtrar) */
+  #modal-search .modal-sheet {
+    height: 85vh;
+    max-height: 85vh !important;
+  }
+}
