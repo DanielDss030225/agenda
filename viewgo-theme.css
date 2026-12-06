@@ -2321,3 +2321,21 @@ h1, h2, h3, h4,
     max-height: 85vh !important;
   }
 }
+
+/* Botões flutuantes +10% (39→43px; mini 31→34px) */
+.quick-fab-main {
+  width: 43px;
+  height: 43px;
+  border-radius: 12px;
+}
+.quick-fab-main .material-symbols-outlined { font-size: 22px !important; }
+.quick-fab-mini {
+  width: 34px;
+  height: 34px;
+  border-radius: 11px;
+}
+.quick-fab-mini .material-symbols-outlined { font-size: 18px !important; }
+.quick-fab-action .quick-fab-label {
+  padding: 6px 10px;
+  font-size: .78rem !important;
+}
