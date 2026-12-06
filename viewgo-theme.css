@@ -1684,3 +1684,143 @@ h1, h2, h3, h4,
   /* A barra já trata a área segura; o swiper não precisa reservar de novo */
   .month-slide { padding-bottom: 0; }
 }
+
+/* Faixa "Dia todo": a célula inteira é clicável (abre o modal do dia) */
+#view-week .week-allday-cell {
+  cursor: pointer;
+  transition: background-color var(--vg-dur) var(--vg-ease);
+}
+
+#view-week .week-allday-cell:hover { background-color: var(--vg-card-hover); }
+#view-week .week-allday-cell.today:hover { background-color: rgba(124, 58, 237, .12); }
+
+/* ---------- CARDS DE EVENTO / FINANÇA — sem movimento ----------
+   O style.css fazia o card subir no hover (translateY) e encolher ao pressionar
+   (scale) — ao tocar no círculo de "paga/concluído" o card inteiro se mexia
+   (e no celular o hover "grudava"). Agora o card fica parado; só cor, sombra e
+   opacidade mudam, de forma rápida. */
+.event-item,
+.finance-item {
+  transition: background-color 120ms var(--vg-ease),
+              box-shadow 120ms var(--vg-ease),
+              border-color 120ms var(--vg-ease),
+              opacity 120ms var(--vg-ease) !important;
+}
+
+.event-item:hover,
+.finance-item:hover,
+.event-item:active,
+.finance-item:active {
+  transform: none !important;
+}
+
+/* Botão de marcar: resposta imediata e só o ícone reage ao toque */
+.status-toggle {
+  transition: color 100ms var(--vg-ease) !important;
+  touch-action: manipulation;
+}
+
+.status-toggle:active { transform: scale(.88) !important; }
+
+.status-toggle .material-symbols-outlined {
+  transition: font-variation-settings 100ms var(--vg-ease);
+}
+
+.fin-title,
+.event-item .event-title {
+  transition: color 120ms var(--vg-ease);
+}
+
+/* =========================================================
+   OPÇÃO "QUINTO DIA ÚTIL" (formulários de evento e transação)
+   ========================================================= */
+.fifth-biz-toggle {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  margin: 4px 0 14px;
+  padding: 12px 14px;
+  border: 1px solid var(--vg-border);
+  border-radius: var(--vg-r-input);
+  background: var(--vg-surface);
+  cursor: pointer;
+  user-select: none;
+  -webkit-tap-highlight-color: transparent;
+  transition: border-color var(--vg-dur) var(--vg-ease), background var(--vg-dur) var(--vg-ease);
+}
+.fifth-biz-toggle input[type="checkbox"] {
+  position: absolute;
+  opacity: 0;
+  width: 1px;
+  height: 1px;
+  pointer-events: none;
+}
+.fifth-biz-check {
+  flex: 0 0 20px;
+  width: 20px;
+  height: 20px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border: 2px solid var(--vg-border-strong);
+  border-radius: var(--vg-r-xs);
+  color: transparent;
+  font-size: 16px !important;
+  font-weight: 700;
+  line-height: 1;
+  transition: background var(--vg-dur) var(--vg-ease), border-color var(--vg-dur) var(--vg-ease), color var(--vg-dur) var(--vg-ease);
+}
+.fifth-biz-text {
+  flex: 1 1 auto;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.fifth-biz-title {
+  font-family: var(--vg-font);
+  font-size: .9rem !important;
+  font-weight: 600;
+  color: var(--vg-text-primary);
+}
+.fifth-biz-hint {
+  font-family: var(--vg-font);
+  font-size: .76rem !important;
+  font-weight: 500;
+  color: var(--vg-accent);
+  overflow-wrap: anywhere;
+}
+.fifth-biz-hint:empty { display: none; }
+.fifth-biz-icon {
+  flex: 0 0 auto;
+  font-size: 20px !important;
+  color: var(--vg-text-muted);
+  transition: color var(--vg-dur) var(--vg-ease);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .fifth-biz-toggle:hover { border-color: var(--vg-border-accent); }
+}
+.fifth-biz-toggle:focus-within {
+  border-color: var(--vg-accent);
+  box-shadow: var(--vg-shadow-focus);
+}
+.fifth-biz-toggle:has(input:checked) {
+  border-color: var(--vg-border-accent);
+  background: var(--vg-accent-glow);
+}
+.fifth-biz-toggle:has(input:checked) .fifth-biz-check {
+  background: var(--vg-accent);
+  border-color: var(--vg-accent);
+  color: #fff;
+}
+.fifth-biz-toggle:has(input:checked) .fifth-biz-icon { color: var(--vg-accent); }
+.fifth-biz-toggle.disabled {
+  opacity: .6;
+  pointer-events: none;
+}
+/* Recorrências incompatíveis ficam esmaecidas no select */
+#evt-recurrence option:disabled,
+#trans-recurrence option:disabled { color: var(--vg-text-muted); }

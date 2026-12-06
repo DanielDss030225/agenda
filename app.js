@@ -258,7 +258,10 @@ function startRealtimeSync() {
       const raw = snap.exists() ? snap.val() : {};
       S.events = Object.entries(raw).map(([k, v]) => ({ id: k, ...v }));
       S.lastRenderedYear = null;
-      refreshCalendar();
+      // Logo após marcar/desmarcar (toggle otimista) o calendário é atualizado
+      // em lote, sem travar a interação
+      if (Date.now() < (S.statusQuietUntil || 0)) scheduleCalendarRefresh();
+      else refreshCalendar();
     });
 
     userRef('transactions').off();
@@ -271,9 +274,13 @@ function startRealtimeSync() {
         amount: roundAmount(t.amount),
         checked: t.checked || false
       }));
-      if (!$('modal-finances').classList.contains('hidden')) updateFinanceUI();
+      // Logo após marcar/desmarcar como paga (toggle otimista): só atualiza os
+      // totais, sem reconstruir a lista aberta (o card já foi atualizado no lugar)
+      const quiet = Date.now() < (S.statusQuietUntil || 0);
+      if (!$('modal-finances').classList.contains('hidden')) updateFinanceUI(quiet);
       S.lastRenderedYear = null;
-      refreshCalendar();
+      if (quiet) scheduleCalendarRefresh();
+      else refreshCalendar();
     });
   } catch (e) {
     console.error("Error in startRealtimeSync:", e);
@@ -842,7 +849,100 @@ function isHoliday(date) {
   return holidays[toDateStr(date)] || null;
 }
 
+// Cache: o 5º dia útil é consultado para cada dia renderizado (recorrências)
+const _fifthBizCache = {};
 function getFifthBusinessDay(year, month) {
+  const lang = (typeof i18n !== 'undefined' && i18n.lang) ? i18n.lang() : '';
+  const key = `${lang}-${year}-${month}`;
+  if (!(key in _fifthBizCache)) _fifthBizCache[key] = computeFifthBusinessDay(year, month);
+  return _fifthBizCache[key];
+}
+
+/** Item marcado como "quinto dia útil": ocorre no 5º dia útil do mês */
+function isFifthBizOccurrence(item, targetDate, start) {
+  const ds = toDateStr(targetDate);
+  if (ds !== getFifthBusinessDay(targetDate.getFullYear(), targetDate.getMonth())) return false;
+  if (item.recurrence === 'yearly') return targetDate.getMonth() === start.getMonth();
+  return true; // monthly
+}
+
+// ---- Formulário: opção "Quinto dia útil" (prefixos 'evt' e 'trans') ----
+const FIFTH_BIZ_BLOCKED_REC = ['daily', 'weekly', 'periodo'];
+
+// Data (yyyy-mm-dd) do 5º dia útil do mês digitado no campo (ou do mês em exibição)
+function fifthBizDateFromInput(prefix) {
+  const raw = parseDate($(prefix + '-date')?.value || '');
+  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(raw);
+  if (m) return getFifthBusinessDay(+m[1], +m[2] - 1);
+  const base = S.currentDate || new Date();
+  return getFifthBusinessDay(base.getFullYear(), base.getMonth());
+}
+
+function snapFifthBizDate(prefix) {
+  const cb = $(prefix + '-fifth-biz');
+  if (!cb || !cb.checked) return;
+  const ds = fifthBizDateFromInput(prefix);
+  setFPValue(prefix + '-date', ds);
+  if (prefix === 'evt' && typeof updateWorkBadge === 'function') updateWorkBadge(ds);
+}
+
+function renderFifthBizHint(prefix) {
+  const cb = $(prefix + '-fifth-biz');
+  const hint = $(prefix + '-fifth-biz-hint');
+  if (!cb || !hint) return;
+  if (!cb.checked) { hint.textContent = ''; return; }
+  const t = (k) => typeof i18n !== 'undefined' ? i18n.t(k) : k;
+  const ds = parseDate($(prefix + '-date')?.value || '');
+  const rec = $(prefix + '-recurrence')?.value || 'none';
+  const lang = (typeof i18n !== 'undefined' && i18n.lang) ? i18n.lang() : 'pt';
+  const d = /^\d{4}-\d{2}-\d{2}$/.test(ds) ? new Date(ds + 'T12:00:00') : null;
+  const dateTxt = d ? d.toLocaleDateString(lang === 'en' ? 'en-US' : 'pt-BR', { day: '2-digit', month: 'short', year: 'numeric' }) : '';
+  const monthTxt = d ? d.toLocaleDateString(lang === 'en' ? 'en-US' : 'pt-BR', { month: 'long' }) : '';
+  const key = rec === 'monthly' ? 'fifth_biz_hint_monthly' : rec === 'yearly' ? 'fifth_biz_hint_yearly' : 'fifth_biz_hint_once';
+  hint.textContent = t(key).replace('{date}', dateTxt).replace('{month}', monthTxt);
+}
+
+function bindFifthBiz(prefix) {
+  const cb = $(prefix + '-fifth-biz');
+  if (!cb || cb.dataset.bound) return;
+  cb.dataset.bound = '1';
+  const dateEl = $(prefix + '-date');
+  const rec = $(prefix + '-recurrence');
+  cb.addEventListener('change', () => { updateFifthBizUI(prefix); play('click'); });
+  if (dateEl) {
+    const resnap = () => { if (cb.checked) { snapFifthBizDate(prefix); renderFifthBizHint(prefix); } };
+    dateEl.addEventListener('change', resnap);
+    dateEl.addEventListener('blur', resnap);
+    dateEl.addEventListener('input', () => { if (dateEl.value.length === 10) resnap(); });
+  }
+  if (rec) rec.addEventListener('change', () => renderFifthBizHint(prefix));
+}
+
+// Aplica o estado do checkbox: ajusta a data, bloqueia recorrências incompatíveis e atualiza a dica
+function updateFifthBizUI(prefix, snap = true) {
+  bindFifthBiz(prefix);
+  const cb = $(prefix + '-fifth-biz');
+  if (!cb) return;
+  const on = cb.checked;
+  const rec = $(prefix + '-recurrence');
+  const dateEl = $(prefix + '-date');
+  cb.disabled = !!(dateEl && dateEl.disabled);
+  cb.closest('.fifth-biz-toggle')?.classList.toggle('disabled', cb.disabled);
+  if (on && snap) snapFifthBizDate(prefix);
+  if (rec) {
+    FIFTH_BIZ_BLOCKED_REC.forEach(v => {
+      const o = rec.querySelector(`option[value="${v}"]`);
+      if (o) o.disabled = on;
+    });
+    if (on && FIFTH_BIZ_BLOCKED_REC.includes(rec.value)) {
+      rec.value = 'monthly';
+      rec.dispatchEvent(new Event('change'));
+    }
+  }
+  renderFifthBizHint(prefix);
+}
+
+function computeFifthBusinessDay(year, month) {
   let count = 0;
   for (let day = 1; day <= 31; day++) {
     const d = new Date(year, month, day);
@@ -970,10 +1070,14 @@ function getEventsForDate(d) {
       isOccurrence = diffDays % 7 === 0;
     }
     else if (e.recurrence === 'monthly') {
-      isOccurrence = targetDate.getDate() === start.getDate();
+      isOccurrence = e.fifthBizDay
+        ? isFifthBizOccurrence(e, targetDate, start)
+        : targetDate.getDate() === start.getDate();
     }
     else if (e.recurrence === 'yearly') {
-      isOccurrence = targetDate.getDate() === start.getDate() && targetDate.getMonth() === start.getMonth();
+      isOccurrence = e.fifthBizDay
+        ? isFifthBizOccurrence(e, targetDate, start)
+        : targetDate.getDate() === start.getDate() && targetDate.getMonth() === start.getMonth();
     }
 
     const hasOverrideOnTarget = !!(e.overrides && e.overrides[targetStr]);
@@ -1038,7 +1142,9 @@ function getTransactionsForDate(d) {
       const daysInTargetMonth = new Date(targetYear, targetMonth + 1, 0).getDate();
       const effectiveDay = Math.min(startDay, daysInTargetMonth);
 
-      isOccurrence = targetDate.getDate() === effectiveDay;
+      isOccurrence = t.fifthBizDay
+        ? isFifthBizOccurrence(t, targetDate, start)
+        : targetDate.getDate() === effectiveDay;
       if (isOccurrence) {
         currentInstallment = (targetYear - start.getFullYear()) * 12 + (targetMonth - start.getMonth()) + 1;
       }
@@ -1052,7 +1158,9 @@ function getTransactionsForDate(d) {
       if (targetMonth === startMonth) {
         const daysInTargetMonth = new Date(targetYear, targetMonth + 1, 0).getDate();
         const effectiveDay = Math.min(startDay, daysInTargetMonth);
-        isOccurrence = targetDate.getDate() === effectiveDay;
+        isOccurrence = t.fifthBizDay
+          ? isFifthBizOccurrence(t, targetDate, start)
+          : targetDate.getDate() === effectiveDay;
 
         if (isOccurrence) {
           currentInstallment = targetYear - start.getFullYear() + 1;
@@ -1237,6 +1345,17 @@ window.showConfirmModal = function (titleKey, descKey, onConfirm) {
 
   openModal('modal-confirm');
 };
+
+/** Atualiza o calendário em lote (vários toggles seguidos = uma renderização) */
+let _calRefreshTimer = null;
+function scheduleCalendarRefresh(delay = 250) {
+  clearTimeout(_calRefreshTimer);
+  _calRefreshTimer = setTimeout(() => {
+    _calRefreshTimer = null;
+    S.lastRenderedYear = null;
+    refreshCalendar();
+  }, delay);
+}
 
 function refreshCalendar() {
   if (S.viewMode === 'month') {
@@ -1731,7 +1850,7 @@ function renderWeekView() {
     const more = alldayItems.length > WEEK_ALLDAY_MAX
       ? `<button type="button" class="week-more" data-date="${ds}">+${alldayItems.length - WEEK_ALLDAY_MAX} ${escHtml(dayMore)}</button>`
       : '';
-    alldayHtml += `<div class="week-allday-cell${ds === todayStr ? ' today' : ''}">${visible}${more}</div>`;
+    alldayHtml += `<div class="week-allday-cell${ds === todayStr ? ' today' : ''}" data-date="${ds}">${visible}${more}</div>`;
 
     // Cards de eventos com horário
     const cards = layoutWeekBlocks(blocks).map(b => {
@@ -1824,6 +1943,15 @@ function initWeekView() {
 
   // Um único listener para cards, chips, cabeçalhos e horários vazios
   body.addEventListener('click', (e) => {
+    // Faixa "Dia todo": qualquer clique na célula (chips, "+N mais" ou espaço
+    // vazio) abre sempre o modal do dia
+    const alldayCell = e.target.closest('.week-allday-cell');
+    if (alldayCell) {
+      play('click');
+      openDayModal(new Date(alldayCell.dataset.date + 'T12:00:00'));
+      return;
+    }
+
     const evEl = e.target.closest('[data-ev]');
     if (evEl) {
       const item = _weekItems.events[+evEl.dataset.ev];
@@ -2068,7 +2196,7 @@ function buildEventItem(ev, withActions = true, showDate = false, contextDate = 
     <div class="event-stripe" style="background:${catColor(ev.category)}"></div>
     ${withActions ? `
     <div style="display:flex; align-items:center; padding-left: 8px;">
-      <button class="btn btn-ghost btn-icon-sm" onclick="event.stopPropagation(); window.toggleEventStatus('${ev.id}', event, ${contextDate ? `'${contextDate.toISOString().split('T')[0]}'` : 'null'})" style="color: ${isCompleted ? '#16a34a' : 'var(--text3)'}; padding: 0; width: 28px; height: 28px; flex-shrink:0;">
+      <button class="btn btn-ghost btn-icon-sm status-toggle" onclick="event.stopPropagation(); window.toggleEventStatus('${ev.id}', event, ${contextDate ? `'${contextDate.toISOString().split('T')[0]}'` : 'null'})" style="color: ${isCompleted ? '#16a34a' : 'var(--text3)'}; padding: 0; width: 28px; height: 28px; flex-shrink:0;">
         <span class="material-symbols-outlined" style="font-size:24px; font-variation-settings: 'FILL' ${isCompleted ? 1 : 0}">${isCompleted ? 'check_circle' : 'radio_button_unchecked'}</span>
       </button>
     </div>
@@ -2232,7 +2360,7 @@ function openDayModal(d) {
     div.innerHTML = `
       <div style="display:flex; align-items:center; gap:12px;">
         ${(t.type === 'expense' && !isIgnored && !isPostponedCredit) ? `
-        <button class="btn btn-ghost btn-icon-sm" onclick="event.stopPropagation(); window.toggleTransactionStatus('${t.id}', event, '${t.occurrenceDate || toDateStr(d)}')" style="color: ${isChecked ? '#16a34a' : 'var(--text3)'}; padding: 0; width: 28px; height: 28px; flex-shrink:0;">
+        <button class="btn btn-ghost btn-icon-sm status-toggle" onclick="event.stopPropagation(); window.toggleTransactionStatus('${t.id}', event, '${t.occurrenceDate || toDateStr(d)}')" style="color: ${isChecked ? '#16a34a' : 'var(--text3)'}; padding: 0; width: 28px; height: 28px; flex-shrink:0;">
           <span class="material-symbols-outlined" style="font-size:24px; font-variation-settings: 'FILL' ${isChecked ? 1 : 0}">${isChecked ? 'check_circle' : 'radio_button_unchecked'}</span>
         </button>
         ` : `
@@ -2246,10 +2374,10 @@ function openDayModal(d) {
       </div>
       
       <div style="flex:1; overflow: hidden;">
-        <div style="${(isChecked || isIgnored) ? 'text-decoration: line-through; color: var(--text3);' : ''}">
+        <div class="fin-title" style="${(isChecked || isIgnored) ? 'text-decoration: line-through; color: var(--text3);' : ''}">
           ${truncate(t.desc)} ${t.installments > 0 ? `<span style="font-size:0.75rem; color:var(--text3); margin-left:4px;">(${t.currentInstallment}/${t.installments})</span>` : ''}
         </div>
-        ${(t.type === 'expense' && !isIgnored && !isPostponedCredit) ? (isChecked ? `<div style="font-size:0.6rem; color:#16a34a; text-transform: uppercase; margin-top: 2px; display: flex; align-items: center; gap: 4px;"><span class="material-symbols-outlined" style="font-size: 10px; font-variation-settings: 'FILL' 1;">check_circle</span> ${typeof i18n !== 'undefined' ? i18n.t('finance_paid') : 'Paga'}</div>` : `<div style="font-size:0.6rem; color:#6d28d9; text-transform: uppercase; margin-top: 2px; display: flex; align-items: center; gap: 4px;"><span class="material-symbols-outlined" style="font-size: 10px;">pending</span> ${isDeficitExpense ? (typeof i18n !== 'undefined' ? i18n.t('finance_deficit_received') : 'Déficit Recebido') : (typeof i18n !== 'undefined' ? i18n.t('finance_pending') : 'Falta Pagar')}</div>`) : `<div style="font-size:0.75rem; color:${isPostponedCredit ? '#6d28d9' : 'var(--text3)'};">${isPostponedCredit ? (typeof i18n !== 'undefined' ? i18n.t('finance_type_postponed') : 'Postergado') : (t.type === 'income' ? (typeof i18n !== 'undefined' ? i18n.t('finance_type_income') : 'Receita') : (typeof i18n !== 'undefined' ? i18n.t('finance_type_expense') : 'Despesa'))}</div>`}
+        ${(t.type === 'expense' && !isIgnored && !isPostponedCredit) ? (isChecked ? `<div class="fin-status" style="font-size:0.6rem; color:#16a34a; text-transform: uppercase; margin-top: 2px; display: flex; align-items: center; gap: 4px;"><span class="material-symbols-outlined" style="font-size: 10px; font-variation-settings: 'FILL' 1;">check_circle</span> ${typeof i18n !== 'undefined' ? i18n.t('finance_paid') : 'Paga'}</div>` : `<div class="fin-status" style="font-size:0.6rem; color:#6d28d9; text-transform: uppercase; margin-top: 2px; display: flex; align-items: center; gap: 4px;"><span class="material-symbols-outlined" style="font-size: 10px;">pending</span> ${isDeficitExpense ? (typeof i18n !== 'undefined' ? i18n.t('finance_deficit_received') : 'Déficit Recebido') : (typeof i18n !== 'undefined' ? i18n.t('finance_pending') : 'Falta Pagar')}</div>`) : `<div style="font-size:0.75rem; color:${isPostponedCredit ? '#6d28d9' : 'var(--text3)'};">${isPostponedCredit ? (typeof i18n !== 'undefined' ? i18n.t('finance_type_postponed') : 'Postergado') : (t.type === 'income' ? (typeof i18n !== 'undefined' ? i18n.t('finance_type_income') : 'Receita') : (typeof i18n !== 'undefined' ? i18n.t('finance_type_expense') : 'Despesa'))}</div>`}
       </div>
       
       <div style="text-align:right; flex-shrink: 0;">
@@ -2311,6 +2439,9 @@ function openEventForm(evt, clickedDate = null) {
 
   const endRow = $('evt-end-row');
   if (endRow) endRow.classList.toggle('hidden', $('evt-recurrence').value !== 'periodo');
+
+  if ($('evt-fifth-biz')) $('evt-fifth-biz').checked = !!evt?.fifthBizDay;
+  updateFifthBizUI('evt', false);
 
   if (evt) show('btn-delete-event'); else hide('btn-delete-event');
   updateWorkBadge($('evt-date').value);
@@ -2376,16 +2507,19 @@ async function saveEventForm(e) {
 
   isSavingEvent = true;
   const recValue = $('evt-recurrence').value;
+  const evtFifthBiz = !!$('evt-fifth-biz')?.checked;
   const data = {
     title,
-    date,
+    date: evtFifthBiz ? fifthBizDateFromInput('evt') : date,
     endDate: (recValue === 'periodo') ? (parseDate($('evt-end-date').value) || date) : (recValue === 'none' ? date : null),
     description: $('evt-desc').value.trim(),
     time: $('evt-time').value,
     endTime: $('evt-end-time').value,
     category: document.querySelector('.cat-btn.active')?.dataset.cat || 'evento',
-    recurrence: recValue
+    recurrence: recValue,
+    fifthBizDay: evtFifthBiz
   };
+  if (evtFifthBiz && recValue === 'none') data.endDate = data.date;
 
   const original = S.editingEventId ? S.events.find(e => e.id === S.editingEventId) : null;
   const isRecurring = original && original.recurrence && original.recurrence !== 'none';
@@ -2393,7 +2527,7 @@ async function saveEventForm(e) {
   let hideOnlyThis = false;
 
   if (original) {
-    const recurrenceChanged = (data.recurrence !== original.recurrence || data.endDate !== (original.endDate || null));
+    const recurrenceChanged = (data.recurrence !== original.recurrence || data.endDate !== (original.endDate || null) || data.fifthBizDay !== !!original.fifthBizDay);
     const mainPropsSame = (data.title === original.title && data.description === original.description && data.time === original.time && data.category === original.category && data.date === original.date);
 
     if (recurrenceChanged) {
@@ -2409,7 +2543,11 @@ async function saveEventForm(e) {
   const performAllSave = async () => {
     showLoading('loading_saving');
     const saveData = { ...data };
-    if (isEditingVirtual && original) {
+    if (isEditingVirtual && original && data.fifthBizDay) {
+      // Série no 5º dia útil: o início continua no mês original da série
+      const origStart = new Date(original.date + 'T12:00:00');
+      saveData.date = getFifthBusinessDay(origStart.getFullYear(), origStart.getMonth());
+    } else if (isEditingVirtual && original) {
       if (data.date !== S.editingOccurrenceDate) {
         const dOld = new Date(S.editingOccurrenceDate + 'T12:00:00');
         const dNew = new Date(data.date + 'T12:00:00');
@@ -3177,7 +3315,8 @@ document.addEventListener('DOMContentLoaded', () => {
       play('click');
       const transId = S.editingTransactionId || Date.now().toString();
       const transAmount = roundAmount($('trans-amount').value);
-      const transDateValue = parseDate($('trans-date').value);
+      const transFifthBiz = !!$('trans-fifth-biz')?.checked;
+      const transDateValue = transFifthBiz ? fifthBizDateFromInput('trans') : parseDate($('trans-date').value);
       const transDescValue = $('trans-desc').value || (typeof i18n !== 'undefined' ? i18n.t('default_transaction') : 'Transação');
 
       const original = S.editingTransactionId ? S.transactions.find(t => t.id === S.editingTransactionId) : null;
@@ -3190,6 +3329,7 @@ document.addEventListener('DOMContentLoaded', () => {
         date: transDateValue,
         recurrence: $('trans-recurrence')?.value || 'none',
         installments: parseInt($('trans-installments')?.value) || 0,
+        fifthBizDay: transFifthBiz,
         createdAt: original && original.createdAt ? original.createdAt : new Date().toISOString()
       };
       const isRecurring = original && original.recurrence && original.recurrence !== 'none';
@@ -3197,7 +3337,7 @@ document.addEventListener('DOMContentLoaded', () => {
       let hideOnlyThis = false;
 
       if (original) {
-        const recurrenceChanged = (saveDataLocal.recurrence !== original.recurrence || saveDataLocal.installments !== (original.installments || 0));
+        const recurrenceChanged = (saveDataLocal.recurrence !== original.recurrence || saveDataLocal.installments !== (original.installments || 0) || saveDataLocal.fifthBizDay !== !!original.fifthBizDay);
         const mainPropsSame = (saveDataLocal.desc === original.desc && saveDataLocal.amount === original.amount && saveDataLocal.type === original.type && saveDataLocal.date === original.date);
 
         if (recurrenceChanged) {
@@ -3222,7 +3362,11 @@ document.addEventListener('DOMContentLoaded', () => {
       const performAllSave = async () => {
         showLoading('loading_saving');
         const finalData = { ...saveDataLocal };
-        if (isEditingVirtual && original) {
+        if (isEditingVirtual && original && saveDataLocal.fifthBizDay) {
+          // Série no 5º dia útil: o início continua no mês original da série
+          const origStart = new Date(original.date + 'T12:00:00');
+          finalData.date = getFifthBusinessDay(origStart.getFullYear(), origStart.getMonth());
+        } else if (isEditingVirtual && original) {
           if (saveDataLocal.date !== S.editingOccurrenceDate) {
             const dOld = new Date(S.editingOccurrenceDate + 'T12:00:00');
             const dNew = new Date(saveDataLocal.date + 'T12:00:00');
@@ -3703,7 +3847,7 @@ document.addEventListener('DOMContentLoaded', () => {
   }
 });
 // ======================== FINANCE LOGIC ========================
-function updateFinanceUI() {
+function updateFinanceUI(skipList = false) {
   const m = S.currentDate.getMonth();
   const y = S.currentDate.getFullYear();
   const locale = typeof i18n !== 'undefined' ? i18n.t('locale') : 'pt-BR';
@@ -3782,7 +3926,8 @@ function updateFinanceUI() {
     } else fMIn.classList.add('hidden');
   }
 
-  renderFinanceList(allForMonth);
+  // skipList: só totais (usado após o toggle otimista, para o card não "pular")
+  if (!skipList) renderFinanceList(allForMonth);
 }
 
 function openFinances() {
@@ -3870,7 +4015,7 @@ function renderFinanceList(list) {
     div.innerHTML = `
       <div style="display:flex; align-items:center; gap:12px;">
         ${(t.type === 'expense' && !isIgnored && !isPostponedCredit) ? `
-        <button class="btn btn-ghost btn-icon-sm" onclick="event.stopPropagation(); window.toggleTransactionStatus('${t.id}', event, '${t.occurrenceDate}')" style="color: ${isChecked ? '#16a34a' : 'var(--text3)'}; padding: 0; width: 28px; height: 28px;">
+        <button class="btn btn-ghost btn-icon-sm status-toggle" onclick="event.stopPropagation(); window.toggleTransactionStatus('${t.id}', event, '${t.occurrenceDate}')" style="color: ${isChecked ? '#16a34a' : 'var(--text3)'}; padding: 0; width: 28px; height: 28px;">
           <span class="material-symbols-outlined" style="font-size:24px; font-variation-settings: 'FILL' ${isChecked ? 1 : 0}">${isChecked ? 'check_circle' : 'radio_button_unchecked'}</span>
         </button>
         ` : `
@@ -3882,9 +4027,9 @@ function renderFinanceList(list) {
           <span class="material-symbols-outlined" style="font-size:18px;">${(isPostponedCredit || isDeficitExpense) ? 'event_repeat' : (t.type === 'income' ? 'trending_up' : 'trending_down')}</span>
         </div>
         <div>
-          <div style="${(isChecked || isIgnored) ? 'text-decoration: line-through; color: var(--text3);' : ''}">${truncate(t.desc)} ${t.installments > 0 ? `<span style="font-size:0.65rem; color:var(--text3); margin-left:4px;">(${t.currentInstallment}/${t.installments})</span>` : ''}</div>
+          <div class="fin-title" style="${(isChecked || isIgnored) ? 'text-decoration: line-through; color: var(--text3);' : ''}">${truncate(t.desc)} ${t.installments > 0 ? `<span style="font-size:0.65rem; color:var(--text3); margin-left:4px;">(${t.currentInstallment}/${t.installments})</span>` : ''}</div>
           <div style="font-size:0.65rem; color:var(--text2);">${new Date((t.occurrenceDate || t.date) + 'T12:00:00').toLocaleDateString(typeof i18n !== 'undefined' ? i18n.t('locale') : 'pt-BR')}${t.createdAt ? ` • ${typeof i18n !== 'undefined' ? i18n.t('launched_on') : 'Lançado em'} ${new Date(t.createdAt).toLocaleDateString(typeof i18n !== 'undefined' ? i18n.t('locale') : 'pt-BR')}` : ''}</div>
-          ${(t.type === 'expense' && !isIgnored && !isPostponedCredit) ? (isChecked ? `<div style="font-size:0.6rem; color:#16a34a; text-transform: uppercase; margin-top: 2px; display: flex; align-items: center; gap: 4px;"><span class="material-symbols-outlined" style="font-size: 10px; font-variation-settings: 'FILL' 1;">check_circle</span> ${typeof i18n !== 'undefined' ? i18n.t('finance_paid') : 'Paga'}</div>` : `<div style="font-size:0.6rem; color:#6d28d9; text-transform: uppercase; margin-top: 2px; display: flex; align-items: center; gap: 4px;"><span class="material-symbols-outlined" style="font-size: 10px;">pending</span> ${isDeficitExpense ? (typeof i18n !== 'undefined' ? i18n.t('finance_deficit_received') : 'Déficit Recebido') : (typeof i18n !== 'undefined' ? i18n.t('finance_pending') : 'Falta Pagar')}</div>`) : `<div style="font-size:0.6rem; color:${isPostponedCredit ? '#6d28d9' : 'var(--text3)'}; text-transform: uppercase; margin-top: 2px;">${isPostponedCredit ? (typeof i18n !== 'undefined' ? i18n.t('finance_type_postponed') : 'Postergado') : ''}</div>`}
+          ${(t.type === 'expense' && !isIgnored && !isPostponedCredit) ? (isChecked ? `<div class="fin-status" style="font-size:0.6rem; color:#16a34a; text-transform: uppercase; margin-top: 2px; display: flex; align-items: center; gap: 4px;"><span class="material-symbols-outlined" style="font-size: 10px; font-variation-settings: 'FILL' 1;">check_circle</span> ${typeof i18n !== 'undefined' ? i18n.t('finance_paid') : 'Paga'}</div>` : `<div class="fin-status" style="font-size:0.6rem; color:#6d28d9; text-transform: uppercase; margin-top: 2px; display: flex; align-items: center; gap: 4px;"><span class="material-symbols-outlined" style="font-size: 10px;">pending</span> ${isDeficitExpense ? (typeof i18n !== 'undefined' ? i18n.t('finance_deficit_received') : 'Déficit Recebido') : (typeof i18n !== 'undefined' ? i18n.t('finance_pending') : 'Falta Pagar')}</div>`) : `<div style="font-size:0.6rem; color:${isPostponedCredit ? '#6d28d9' : 'var(--text3)'}; text-transform: uppercase; margin-top: 2px;">${isPostponedCredit ? (typeof i18n !== 'undefined' ? i18n.t('finance_type_postponed') : 'Postergado') : ''}</div>`}
           ${isIgnored ? `<div style="font-size:0.6rem; color:var(--danger); text-transform: uppercase; margin-top: 2px;">${typeof i18n !== 'undefined' ? i18n.t('ignored_instance_badge') : 'Desconsiderado'}</div>` : ''}
         </div>
       </div>
@@ -3905,6 +4050,10 @@ function renderFinanceList(list) {
     };
     container.appendChild(div);
   });
+}
+
+function isPostponedTransaction(t) {
+  return !!t && (t.type === 'postponed' || (typeof t.desc === 'string' && t.desc.includes('Déficit')));
 }
 
 window.openTransactionForm = function (d = null, trans = null) {
@@ -3959,13 +4108,20 @@ window.openTransactionForm = function (d = null, trans = null) {
       }
     });
 
+    if ($('trans-fifth-biz')) $('trans-fifth-biz').checked = !!trans.fifthBizDay;
+    updateFifthBizUI('trans', false);
+
     // Mostrar botão de "Desconsiderar" para qualquer transação recorrente
     const recArea = $('trans-recurring-options');
     const btnIgnore = $('btn-ignore-trans-instance');
-    if (recArea && btnIgnore) {
+    const transIgnoredNow = !!(trans.excludedDates && trans.excludedDates[S.editingOccurrenceDate]);
+    // Valores postergados (crédito de postergação e débito do déficit) não podem ser desconsiderados
+    if (recArea && isPostponed && !transIgnoredNow) {
+      recArea.classList.add('hidden');
+    } else if (recArea && btnIgnore) {
       recArea.classList.remove('hidden');
       // Toggle texto conforme estado e recorrência
-      const isIgnored = trans.excludedDates && trans.excludedDates[S.editingOccurrenceDate];
+      const isIgnored = transIgnoredNow;
       const recType = (trans.recurrence && trans.recurrence !== 'none') ? trans.recurrence : 'daily';
       const i18nKey = (isIgnored ? 'consider_instance_' : 'ignore_instance_') + recType;
 
@@ -4013,6 +4169,8 @@ window.openTransactionForm = function (d = null, trans = null) {
     if ($('trans-installments')) $('trans-installments').value = '';
     if ($('trans-recurring-options')) $('trans-recurring-options').classList.add('hidden');
     window.setTransType('expense');
+    if ($('trans-fifth-biz')) $('trans-fifth-biz').checked = false;
+    updateFifthBizUI('trans', false);
   }
 
   openModal('modal-transaction');
@@ -4044,7 +4202,84 @@ window.deleteTransaction = function (id) {
   });
 };
 
-window.toggleTransactionStatus = async function (id, event, dateStr = null) {
+// ======================== TOGGLE PAGA / CONCLUÍDO (OTIMISTA) ========================
+// A marcação acontece na hora no frontend: o card clicado é atualizado no lugar
+// (sem reconstruir a lista, sem reordenar, sem animação de movimento) e a gravação
+// no Firebase roda em segundo plano. Se falhar, o estado e o card são revertidos.
+const STATUS_QUIET_MS = 1500; // janela em que os listeners não reconstroem listas abertas
+
+function paintStatusButton(btn, on) {
+  if (!btn) return;
+  btn.style.color = on ? '#16a34a' : 'var(--text3)';
+  const icon = btn.querySelector('.material-symbols-outlined');
+  if (icon) {
+    icon.textContent = on ? 'check_circle' : 'radio_button_unchecked';
+    icon.style.fontVariationSettings = `'FILL' ${on ? 1 : 0}`;
+  }
+}
+
+function paintTransactionCard(btn, t, checked) {
+  paintStatusButton(btn, checked);
+  const card = btn?.closest('.finance-item');
+  if (!card) return;
+  const ignored = card.classList.contains('ignored');
+  card.classList.toggle('checked', checked);
+  card.style.opacity = ignored ? '0.4' : (checked ? '0.7' : '1');
+
+  const title = card.querySelector('.fin-title');
+  if (title) {
+    title.style.textDecoration = (checked || ignored) ? 'line-through' : '';
+    title.style.color = (checked || ignored) ? 'var(--text3)' : '';
+  }
+
+  const status = card.querySelector('.fin-status');
+  if (status) {
+    const tr = (k, fb) => (typeof i18n !== 'undefined' ? i18n.t(k) : fb);
+    const isDeficit = t.type === 'expense' && t.desc && t.desc.includes('Déficit');
+    status.style.color = checked ? '#16a34a' : '#6d28d9';
+    status.innerHTML = checked
+      ? `<span class="material-symbols-outlined" style="font-size: 10px; font-variation-settings: 'FILL' 1;">check_circle</span> ${tr('finance_paid', 'Paga')}`
+      : `<span class="material-symbols-outlined" style="font-size: 10px;">pending</span> ${isDeficit ? tr('finance_deficit_received', 'Déficit Recebido') : tr('finance_pending', 'Falta Pagar')}`;
+  }
+}
+
+function paintEventCard(btn, ev, completed) {
+  paintStatusButton(btn, completed);
+  const card = btn?.closest('.event-item');
+  if (!card) return;
+  card.classList.toggle('completed', completed);
+  const title = card.querySelector('.event-title');
+  if (title) title.style.textDecoration = (completed || ev.isIgnored) ? 'line-through' : '';
+}
+
+/** Lê o estado atual (override da ocorrência tem prioridade) */
+function getItemFlag(item, dateStr, key) {
+  const ov = item.overrides && item.overrides[dateStr];
+  return (ov && ov[key] !== undefined) ? !!ov[key] : !!item[key];
+}
+
+/** Grava o flag localmente e devolve a função que grava no Firebase */
+function setItemFlag(collection, item, dateStr, key, value) {
+  const isRecurring = item.recurrence && item.recurrence !== 'none';
+  if (isRecurring) {
+    if (!item.overrides) item.overrides = {};
+    if (!item.overrides[dateStr]) item.overrides[dateStr] = {};
+    item.overrides[dateStr][key] = value;
+    return () => userRef(`${collection}/${item.id}/overrides/${dateStr}`).update({ [key]: value });
+  }
+  item[key] = value;
+  return () => userRef(`${collection}/${item.id}`).update({ [key]: value });
+}
+
+/** Grava depois do próximo frame, para a tela atualizar antes de qualquer trabalho pesado */
+function persistInBackground(write, onError) {
+  S.statusQuietUntil = Date.now() + STATUS_QUIET_MS;
+  requestAnimationFrame(() => setTimeout(() => {
+    Promise.resolve().then(write).catch(onError);
+  }, 0));
+}
+
+window.toggleTransactionStatus = function (id, event, dateStr = null) {
   if (event) {
     event.preventDefault();
     event.stopPropagation();
@@ -4053,37 +4288,22 @@ window.toggleTransactionStatus = async function (id, event, dateStr = null) {
   if (!t) return;
 
   const targetDate = dateStr || t.date;
-  const isRecurring = t.recurrence && t.recurrence !== 'none';
+  const btn = event?.target?.closest('button') || null;
+  const prev = getItemFlag(t, targetDate, 'checked');
+  const next = !prev;
 
-  // Determinar estado atual (prioridade no override)
-  const currentChecked = (t.overrides && t.overrides[targetDate] && t.overrides[targetDate].checked !== undefined)
-    ? t.overrides[targetDate].checked
-    : !!t.checked;
+  const write = setItemFlag('transactions', t, targetDate, 'checked', next);
+  paintTransactionCard(btn, t, next);
 
-  const newState = !currentChecked;
-
-  try {
-    if (isRecurring) {
-      if (!t.overrides) t.overrides = {};
-      if (!t.overrides[targetDate]) t.overrides[targetDate] = {};
-      t.overrides[targetDate].checked = newState;
-      await userRef(`transactions/${id}/overrides/${targetDate}`).update({ checked: newState });
-    } else {
-      t.checked = newState;
-      await userRef(`transactions/${id}`).update({ checked: newState });
-    }
-
-    if (!$('modal-finances').classList.contains('hidden')) updateFinanceUI();
-    if (!$('modal-day').classList.contains('hidden') && S.selectedDate) openDayModal(S.selectedDate);
-    // Notificamos o calendário para atualizar os dots se necessário
-    S.lastRenderedYear = null;
-    refreshCalendar();
-  } catch (err) {
-    console.error("Error toggling transaction status:", err);
-  }
+  persistInBackground(write, (err) => {
+    console.error('Error toggling transaction status:', err);
+    setItemFlag('transactions', t, targetDate, 'checked', prev);
+    paintTransactionCard(btn, t, prev);
+    showToast(typeof i18n !== 'undefined' && i18n.t('save_error') !== 'save_error' ? i18n.t('save_error') : 'Não foi possível salvar. Tente novamente.', 3000);
+  });
 };
 
-window.toggleEventStatus = async function (id, event, dateStr = null) {
+window.toggleEventStatus = function (id, event, dateStr = null) {
   if (event) {
     event.preventDefault();
     event.stopPropagation();
@@ -4092,33 +4312,19 @@ window.toggleEventStatus = async function (id, event, dateStr = null) {
   if (!ev) return;
 
   const targetDate = dateStr || ev.date;
-  const isRecurring = ev.recurrence && ev.recurrence !== 'none';
+  const btn = event?.target?.closest('button') || null;
+  const prev = getItemFlag(ev, targetDate, 'completed');
+  const next = !prev;
 
-  // Determinar estado atual (prioridade no override)
-  const currentCompleted = (ev.overrides && ev.overrides[targetDate] && ev.overrides[targetDate].completed !== undefined)
-    ? ev.overrides[targetDate].completed
-    : !!ev.completed;
+  const write = setItemFlag('events', ev, targetDate, 'completed', next);
+  paintEventCard(btn, ev, next);
 
-  const newState = !currentCompleted;
-
-  try {
-    if (isRecurring) {
-      if (!ev.overrides) ev.overrides = {};
-      if (!ev.overrides[targetDate]) ev.overrides[targetDate] = {};
-      ev.overrides[targetDate].completed = newState;
-      await userRef(`events/${id}/overrides/${targetDate}`).update({ completed: newState });
-    } else {
-      ev.completed = newState;
-      await userRef(`events/${id}`).update({ completed: newState });
-    }
-
-    if (!$('modal-day').classList.contains('hidden') && S.selectedDate) openDayModal(S.selectedDate);
-    // Notificamos o calendário para atualizar os dots se necessário
-    S.lastRenderedYear = null;
-    refreshCalendar();
-  } catch (err) {
-    console.error("Error toggling event status:", err);
-  }
+  persistInBackground(write, (err) => {
+    console.error('Error toggling event status:', err);
+    setItemFlag('events', ev, targetDate, 'completed', prev);
+    paintEventCard(btn, ev, prev);
+    showToast(typeof i18n !== 'undefined' && i18n.t('save_error') !== 'save_error' ? i18n.t('save_error') : 'Não foi possível salvar. Tente novamente.', 3000);
+  });
 };
 
 function getShortestPattern(arr) {
@@ -4174,6 +4380,8 @@ window.ignoreTransactionInstance = async function (id, dateStr) {
   const t = S.transactions.find(x => x.id === id);
   if (!t) return;
   const isCurrentlyIgnored = !!(t.excludedDates && t.excludedDates[dateStr]);
+  // Valores postergados não podem ser desconsiderados (só restaurados, se já estiverem)
+  if (isPostponedTransaction(t) && !isCurrentlyIgnored) return;
 
   try {
     showLoading('loading_saving');

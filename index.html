@@ -1341,6 +1341,16 @@
               <input id="evt-time" class="field-input" type="text" placeholder="00:00" />
             </div>
           </div>
+          <!-- Quinto dia útil: a data passa a ser sempre o 5º dia útil do mês -->
+          <label class="fifth-biz-toggle" for="evt-fifth-biz">
+            <input type="checkbox" id="evt-fifth-biz" />
+            <span class="fifth-biz-check material-symbols-outlined">check</span>
+            <span class="fifth-biz-text">
+              <span class="fifth-biz-title" data-i18n="fifth_biz_option">Quinto dia útil</span>
+              <span id="evt-fifth-biz-hint" class="fifth-biz-hint"></span>
+            </span>
+            <span class="material-symbols-outlined fifth-biz-icon">payments</span>
+          </label>
           <div id="evt-end-row" class="field-row hidden">
             <div class="field-group flex-1">
               <label class="field-label" data-i18n="evt_end_date_label">Data Fim</label>
@@ -1702,6 +1712,16 @@
               <input type="text" id="trans-date" class="field-input" required>
             </div>
           </div>
+          <!-- Quinto dia útil: a data passa a ser sempre o 5º dia útil do mês -->
+          <label class="fifth-biz-toggle" for="trans-fifth-biz">
+            <input type="checkbox" id="trans-fifth-biz" />
+            <span class="fifth-biz-check material-symbols-outlined">check</span>
+            <span class="fifth-biz-text">
+              <span class="fifth-biz-title" data-i18n="fifth_biz_option">Quinto dia útil</span>
+              <span id="trans-fifth-biz-hint" class="fifth-biz-hint"></span>
+            </span>
+            <span class="material-symbols-outlined fifth-biz-icon">payments</span>
+          </label>
 
           <div id="trans-recurring-options" class="hidden"
             style="margin-top: 8px; margin-bottom: 8px; padding: 12px; background: var(--surface2); border: 1px dashed var(--border); border-radius: var(--radius-sm);">
