@@ -1659,11 +1659,54 @@
           </div>
         </div>
 
+        <!-- Mostrar/ocultar a barra de finanças da tela inicial -->
+        <button type="button" id="btn-toggle-finance-bar-modal" class="finance-bar-switch" role="switch" aria-checked="true">
+          <span class="material-symbols-outlined finance-bar-switch-icon">visibility</span>
+          <span class="finance-bar-switch-text">
+            <span class="finance-bar-switch-title" data-i18n="finance_bar_toggle">Barra de finanças na tela inicial</span>
+            <span class="finance-bar-switch-state" id="finance-bar-switch-state" data-i18n="finance_bar_toggle_on">Visível</span>
+          </span>
+          <span class="finance-bar-switch-track"><span class="finance-bar-switch-thumb"></span></span>
+        </button>
+
         <div id="finance-list"
           style="display: flex; flex-direction: column; gap: 8px; max-height: 50vh; overflow-y: auto; padding-right: 4px; min-height: 50vh;">
           <!-- List handled by JS -->
         </div>
       </div>
+
+    </div>
+  </div>
+
+  <!-- QUICK TRANSACTION MODAL (despesa/receita rápida no dia atual) -->
+  <div id="modal-quick-trans" class="modal-overlay hidden">
+    <div class="modal-sheet modal-sheet-auto">
+      <div class="modal-handle"></div>
+      <div class="modal-header">
+        <div class="modal-title" id="quick-trans-title" data-i18n="quick_expense">Despesa Rápida</div>
+        <button type="button" id="btn-close-quick-trans" class="btn btn-ghost btn-icon-sm modal-close">
+          <span class="material-symbols-outlined">close</span>
+        </button>
+      </div>
+      <form id="quick-trans-form" class="modal-body" novalidate>
+        <div class="quick-trans-date">
+          <span class="material-symbols-outlined">today</span>
+          <span id="quick-trans-date-text"></span>
+        </div>
+        <div class="field-group">
+          <label class="field-label" for="quick-trans-desc" data-i18n="quick_desc_label">Descrição</label>
+          <input type="text" id="quick-trans-desc" class="field-input" maxlength="60" autocomplete="off" />
+        </div>
+        <div class="field-group">
+          <label class="field-label" for="quick-trans-amount" data-i18n="quick_amount_label">Valor</label>
+          <input type="number" id="quick-trans-amount" class="field-input" step="0.01" min="0" inputmode="decimal" placeholder="0,00" />
+          <p id="quick-trans-error" class="quick-trans-error hidden" data-i18n="quick_amount_error">Informe um valor maior que zero.</p>
+        </div>
+        <button type="submit" id="btn-save-quick-trans" class="btn btn-primary quick-trans-submit">
+          <span class="material-symbols-outlined">check</span>
+          <span data-i18n="quick_save">Lançar hoje</span>
+        </button>
+      </form>
     </div>
   </div>
 
@@ -2028,6 +2071,23 @@
     </button>
   </div>
 
+
+  <!-- ===== BOTÃO FLUTUANTE: DESPESA/RECEITA RÁPIDA (dia atual) ===== -->
+  <div id="quick-fab" class="quick-fab hide">
+    <div class="quick-fab-actions">
+      <button type="button" class="quick-fab-action income" data-quick="income">
+        <span class="quick-fab-label" data-i18n="quick_income">Receita Rápida</span>
+        <span class="quick-fab-mini"><span class="material-symbols-outlined">trending_up</span></span>
+      </button>
+      <button type="button" class="quick-fab-action expense" data-quick="expense">
+        <span class="quick-fab-label" data-i18n="quick_expense">Despesa Rápida</span>
+        <span class="quick-fab-mini"><span class="material-symbols-outlined">trending_down</span></span>
+      </button>
+    </div>
+    <button type="button" id="btn-quick-fab" class="quick-fab-main" aria-expanded="false" aria-label="+">
+      <span class="material-symbols-outlined">add</span>
+    </button>
+  </div>
 
   <!-- INSTALL APP MODAL -->
   <div id="modal-install-app" class="modal-overlay hidden">

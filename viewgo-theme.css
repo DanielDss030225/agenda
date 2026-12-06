@@ -2005,17 +2005,294 @@ h1, h2, h3, h4,
 
 /* Modal de finanças com ALTURA FIXA: filtrar/selecionar itens não muda o tamanho */
 #modal-finances .modal-sheet {
-  height: 88dvh;
-  max-height: 88dvh !important;
-}
-@media (min-width: 900px) {
-  #modal-finances .modal-sheet {
-    height: min(85vh, 820px);
-    max-height: min(85vh, 820px) !important;
-  }
+  height: 98dvh;
+  max-height: 98dvh !important;
 }
 /* Mensagem de lista vazia centralizada no espaço restante */
 #finance-list:has(> .empty-state:only-child) {
   min-height: 160px !important;
   justify-content: center;
 }
+
+/* =========================================================
+   MODAL DE FINANÇAS — interruptor "Barra de finanças na tela inicial"
+   ========================================================= */
+.finance-bar-switch {
+  appearance: none;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  margin: 0 0 14px;
+  padding: 10px 14px;
+  border: 1px solid var(--vg-border);
+  border-radius: var(--vg-r-input);
+  background: var(--vg-surface);
+  font-family: var(--vg-font);
+  text-align: left;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+  transition: border-color var(--vg-dur) var(--vg-ease), background var(--vg-dur) var(--vg-ease);
+}
+@media (hover: hover) and (pointer: fine) {
+  .finance-bar-switch:hover { border-color: var(--vg-border-accent); }
+}
+.finance-bar-switch:focus-visible {
+  outline: none;
+  border-color: var(--vg-accent);
+  box-shadow: var(--vg-shadow-focus);
+}
+.finance-bar-switch-icon {
+  flex: 0 0 auto;
+  font-size: 20px !important;
+  color: var(--vg-text-muted);
+  transition: color var(--vg-dur) var(--vg-ease);
+}
+.finance-bar-switch-text {
+  flex: 1 1 auto;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.finance-bar-switch .finance-bar-switch-title {
+  font-size: .85rem !important;
+  font-weight: 600;
+  color: var(--vg-text-primary);
+  line-height: 1.25;
+}
+.finance-bar-switch .finance-bar-switch-state {
+  font-size: .72rem !important;
+  font-weight: 500;
+  color: var(--vg-text-muted);
+}
+/* Trilho + bolinha (switch Material 3) */
+.finance-bar-switch-track {
+  position: relative;
+  flex: 0 0 44px;
+  width: 44px;
+  height: 24px;
+  border-radius: 12px;
+  background: var(--vg-border-strong);
+  transition: background var(--vg-dur) var(--vg-ease);
+}
+.finance-bar-switch-thumb {
+  position: absolute;
+  top: 3px;
+  left: 3px;
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  background: #fff;
+  box-shadow: 0 1px 3px rgba(15, 23, 42, .25);
+  transition: transform var(--vg-dur) var(--vg-ease);
+}
+.finance-bar-switch.on { background: var(--vg-accent-glow); border-color: var(--vg-border-accent); }
+.finance-bar-switch.on .finance-bar-switch-icon,
+.finance-bar-switch.on .finance-bar-switch-state { color: var(--vg-accent); }
+.finance-bar-switch.on .finance-bar-switch-track { background: var(--vg-accent); }
+.finance-bar-switch.on .finance-bar-switch-thumb { transform: translateX(20px); }
+
+/* =========================================================
+   MODAL DE FINANÇAS — botão flutuante de lançamento rápido
+   ========================================================= */
+#modal-finances .modal-sheet { position: relative; }
+/* Espaço no fim da lista para o FAB não cobrir o último item */
+#modal-finances .modal-body { padding-bottom: calc(96px + var(--safe-bottom, 0px)) !important; }
+
+.quick-fab {
+  position: absolute;
+  right: 16px;
+  bottom: calc(16px + var(--safe-bottom, 0px));
+  z-index: 20;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 12px;
+  pointer-events: none;
+}
+.quick-fab > * { pointer-events: auto; }
+
+.quick-fab-main {
+  appearance: none;
+  width: 56px;
+  height: 56px;
+  border: none;
+  border-radius: 16px;
+  background: var(--vg-accent);
+  color: #fff;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  box-shadow: var(--vg-shadow-cta);
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+  transition: background var(--vg-dur) var(--vg-ease), transform var(--vg-dur) var(--vg-ease);
+}
+.quick-fab-main .material-symbols-outlined {
+  font-size: 28px !important;
+  transition: transform 250ms var(--vg-ease-emph);
+}
+.quick-fab-main:active { transform: scale(.94); }
+@media (hover: hover) and (pointer: fine) {
+  .quick-fab-main:hover { background: var(--vg-accent-light); }
+}
+.quick-fab.open .quick-fab-main { background: var(--vg-accent-deep); }
+.quick-fab.open .quick-fab-main .material-symbols-outlined { transform: rotate(45deg); }
+
+.quick-fab-actions {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 10px;
+  pointer-events: none;
+}
+.quick-fab-action {
+  appearance: none;
+  border: none;
+  background: transparent;
+  padding: 0;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  cursor: pointer;
+  font-family: var(--vg-font);
+  opacity: 0;
+  transform: translateY(12px) scale(.9);
+  pointer-events: none;
+  -webkit-tap-highlight-color: transparent;
+  transition: opacity 180ms var(--vg-ease), transform 220ms var(--vg-ease-emph);
+}
+.quick-fab-action:nth-child(1) { transition-delay: 40ms; }
+.quick-fab.open .quick-fab-action {
+  opacity: 1;
+  transform: none;
+  pointer-events: auto;
+}
+.quick-fab-action .quick-fab-label {
+  padding: 7px 12px;
+  border-radius: var(--vg-r-sm);
+  background: var(--vg-surface);
+  border: 1px solid var(--vg-border);
+  box-shadow: 0 4px 14px rgba(15, 23, 42, .12);
+  color: var(--vg-text-primary);
+  font-size: .8rem !important;
+  font-weight: 600;
+  white-space: nowrap;
+}
+.quick-fab-mini {
+  width: 44px;
+  height: 44px;
+  border-radius: 14px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: #fff;
+  box-shadow: 0 4px 14px rgba(15, 23, 42, .18);
+}
+.quick-fab-mini .material-symbols-outlined { font-size: 22px !important; }
+.quick-fab-action.expense .quick-fab-mini { background: var(--vg-danger); }
+.quick-fab-action.income .quick-fab-mini { background: var(--vg-success); }
+.quick-fab-action:active .quick-fab-mini { transform: scale(.94); }
+
+/* =========================================================
+   MODAL "DESPESA / RECEITA RÁPIDA"
+   ========================================================= */
+#modal-quick-trans .modal-sheet { max-height: 92dvh; }
+#modal-quick-trans .modal-body {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding-bottom: calc(20px + var(--safe-bottom, 0px));
+}
+#modal-quick-trans[data-type="expense"] .modal-title { color: var(--vg-danger); }
+#modal-quick-trans[data-type="income"] .modal-title { color: var(--vg-success); }
+
+.quick-trans-date {
+  align-self: flex-start;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin-bottom: 10px;
+  padding: 6px 12px;
+  border-radius: var(--vg-r-pill);
+  background: var(--vg-accent-glow);
+  color: var(--vg-accent);
+  font-size: .78rem;
+  font-weight: 600;
+}
+.quick-trans-date::first-letter { text-transform: uppercase; }
+.quick-trans-date .material-symbols-outlined { font-size: 16px !important; }
+
+.quick-trans-error {
+  margin: 6px 0 0;
+  color: var(--vg-danger);
+  font-size: .75rem;
+  font-weight: 500;
+}
+.quick-trans-submit {
+  width: 100%;
+  height: 48px;
+  margin-top: 8px;
+  justify-content: center;
+  gap: 6px;
+  border-radius: var(--vg-r-cta);
+}
+.quick-trans-submit span:not(.material-symbols-outlined) { font-size: .95rem !important; font-weight: 600; }
+.quick-trans-submit .material-symbols-outlined { font-size: 20px !important; }
+#modal-quick-trans[data-type="expense"] .quick-trans-submit { background: var(--vg-danger); box-shadow: 0 6px 20px rgba(220, 38, 38, .3); }
+#modal-quick-trans[data-type="income"] .quick-trans-submit { background: var(--vg-success); box-shadow: 0 6px 20px rgba(5, 150, 105, .3); }
+
+/* ---------- Botão de lançamento rápido FIXO na tela principal ----------
+   (substitui o posicionamento dentro do modal de finanças) */
+.quick-fab {
+  position: fixed;
+  right: 20px;
+  bottom: calc(24px + var(--safe-bottom, 0px));
+  z-index: 9600; /* acima dos modais (9500): fica visível sobre o modal de finanças */
+  transition: opacity 200ms var(--vg-ease), transform 200ms var(--vg-ease);
+}
+.quick-fab.hide {
+  opacity: 0;
+  transform: translateY(16px);
+  pointer-events: none;
+}
+.quick-fab.hide > * { pointer-events: none !important; }
+
+@media (max-width: 899px) {
+  /* Na tela principal fica acima da barra de navegação inferior */
+  .quick-fab {
+    right: 16px;
+    bottom: calc(var(--vg-bottom-nav-h) + var(--safe-bottom, 0px) + 16px);
+  }
+  /* Sobre o modal de finanças a barra fica coberta: desce para a base */
+  .quick-fab.over-modal { bottom: calc(16px + var(--safe-bottom, 0px)); }
+}
+@media (min-width: 900px) {
+  /* Sobre o modal de finanças (janela central), alinha à borda da janela */
+  .quick-fab.over-modal { right: max(20px, calc(50vw - 300px + 16px)); bottom: calc(1vh + 16px); }
+}
+
+/* Botão de lançamento rápido 30% menor (56→39px; mini 44→31px) */
+.quick-fab { gap: 10px; }
+.quick-fab-main {
+  width: 39px;
+  height: 39px;
+  border-radius: 11px;
+  box-shadow: 0 4px 14px rgba(124, 58, 237, .3);
+}
+.quick-fab-main .material-symbols-outlined { font-size: 20px !important; }
+.quick-fab-actions { gap: 8px; }
+.quick-fab-action { gap: 8px; }
+.quick-fab-mini {
+  width: 31px;
+  height: 31px;
+  border-radius: 10px;
+}
+.quick-fab-mini .material-symbols-outlined { font-size: 16px !important; }
+.quick-fab-action .quick-fab-label {
+  padding: 5px 9px;
+  font-size: .72rem !important;
+}
+/* Mini-botões centralizados sobre o botão principal */
+.quick-fab-actions { margin-right: 4px; }

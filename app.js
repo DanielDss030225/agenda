@@ -671,6 +671,8 @@ function initApp() {
     show('app-screen');
     if ($('app-screen')) $('app-screen').style.display = 'flex';
     if (typeof window.showAgentFab === 'function') window.showAgentFab();
+    initQuickTransactions();
+    updateQuickFabVisibility();
 
     if (typeof i18n !== 'undefined') i18n.applyToDOM();
     updateSoundIcon();
@@ -832,6 +834,7 @@ window.logout = async function (silent = false) {
     hide('app-screen');
     hide('verification-screen');
     if (typeof window.hideAgentFab === 'function') window.hideAgentFab();
+    updateQuickFabVisibility();
     hideLoading();
   } else {
     // Mesmo em boot silencioso, precisamos estar no modo login e sem loader
@@ -1242,6 +1245,7 @@ function openModal(id) {
     el.classList.remove('hidden');
     play('modal');
     if (typeof window.hideAgentFab === 'function') window.hideAgentFab();
+    updateQuickFabVisibility();
     trackAction('open_modal_' + id);
   }
 }
@@ -1265,6 +1269,7 @@ function closeModal(id) {
     if (!anyActiveModal && !sideMenuOpen && typeof window.showAgentFab === 'function') {
       window.showAgentFab();
     }
+    updateQuickFabVisibility();
   }, 100);
 }
 
@@ -1277,6 +1282,7 @@ function toggleSideMenu(open) {
     menu.classList.add('active');
     overlay.classList.remove('hidden');
     if (session && typeof window.hideAgentFab === 'function') window.hideAgentFab();
+    updateQuickFabVisibility();
     play('modal');
   } else {
     menu.classList.remove('active');
@@ -1286,12 +1292,13 @@ function toggleSideMenu(open) {
       setTimeout(() => { content.scrollTop = 0; }, 300);
     }
     if (session && typeof window.showAgentFab === 'function') window.showAgentFab();
+    updateQuickFabVisibility();
   }
 }
 
 window.closeAnyModal = () => {
   toggleSideMenu(false);
-  ['modal-day', 'modal-event', 'modal-search', 'modal-scale', 'modal-logout', 'modal-onboarding-sound', 'modal-bible', 'modal-lang', 'modal-finances', 'modal-transaction', 'modal-confirm', 'modal-recurrence-choice'].forEach(closeModal);
+  ['modal-day', 'modal-event', 'modal-search', 'modal-scale', 'modal-logout', 'modal-onboarding-sound', 'modal-bible', 'modal-lang', 'modal-finances', 'modal-transaction', 'modal-confirm', 'modal-recurrence-choice', 'modal-quick-trans'].forEach(closeModal);
 };
 
 window.showRecurrenceChoiceModal = function (onOnlyThis, onAll, hideOnlyThis = false) {
@@ -3252,7 +3259,32 @@ document.addEventListener('DOMContentLoaded', () => {
 
     }
     localStorage.setItem('agbizu_show_global_finance', S.showGlobalFinance);
+    syncFinanceBarSwitch();
   };
+
+  // Interruptor no modal de finanças: reflete e alterna a barra da tela inicial
+  function syncFinanceBarSwitch() {
+    const sw = $('btn-toggle-finance-bar-modal');
+    if (!sw) return;
+    const on = !!S.showGlobalFinance;
+    sw.setAttribute('aria-checked', on ? 'true' : 'false');
+    sw.classList.toggle('on', on);
+    const icon = sw.querySelector('.finance-bar-switch-icon');
+    if (icon) icon.textContent = on ? 'visibility' : 'visibility_off';
+    const st = $('finance-bar-switch-state');
+    if (st) {
+      const key = on ? 'finance_bar_toggle_on' : 'finance_bar_toggle_off';
+      st.setAttribute('data-i18n', key);
+      st.textContent = typeof i18n !== 'undefined' ? i18n.t(key) : (on ? 'Visível' : 'Oculta');
+    }
+  }
+  if ($('btn-toggle-finance-bar-modal')) {
+    $('btn-toggle-finance-bar-modal').onclick = () => {
+      S.showGlobalFinance = !S.showGlobalFinance;
+      window.updateGlobalFinanceVisibility();
+      play('click');
+    };
+  }
 
   window.updateGlobalFinanceVisibility();
 
@@ -3950,8 +3982,129 @@ function openFinances() {
   _financeFilter = 'all';
   Object.values(FILTER_CARD_IDS).forEach(id => { const el = $(id); if (el) el.style.boxShadow = 'none'; });
   updateFinanceUI();
+  initQuickTransactions();
+  setQuickFab(false);
   openModal('modal-finances');
   trackAction('view_finances');
+}
+
+// ── Lançamento rápido (botão flutuante do modal de finanças) ────────────────
+let _quickType = 'expense';
+let _quickFromFinances = false;
+
+// Visível com o app aberto, menu lateral fechado e nenhum modal aberto
+// (exceto o de finanças, sobre o qual o botão continua disponível).
+function updateQuickFabVisibility() {
+  const fab = $('quick-fab');
+  if (!fab) return;
+  const logged = !!localStorage.getItem('agbizu_session') && !$('app-screen')?.classList.contains('hidden');
+  const openModals = [...document.querySelectorAll('.modal-overlay:not(.hidden)')].map(m => m.id);
+  const onlyFinances = openModals.length === 1 && openModals[0] === 'modal-finances';
+  const menuOpen = $('side-menu')?.classList.contains('active');
+  const visible = logged && !menuOpen && (openModals.length === 0 || onlyFinances);
+  fab.classList.toggle('hide', !visible);
+  fab.classList.toggle('over-modal', onlyFinances);
+  if (!visible) setQuickFab(false);
+}
+
+function setQuickFab(open) {
+  const fab = $('quick-fab');
+  if (!fab) return;
+  fab.classList.toggle('open', open);
+  $('btn-quick-fab')?.setAttribute('aria-expanded', open ? 'true' : 'false');
+}
+
+function returnToFinances() {
+  if (!_quickFromFinances) { updateQuickFabVisibility(); return; }
+  lastModalOpen = 0; // permite reabrir na sequência
+  openFinances();
+}
+
+function openQuickTransaction(type) {
+  _quickType = type === 'income' ? 'income' : 'expense';
+  _quickFromFinances = !$('modal-finances')?.classList.contains('hidden');
+  const t = (k) => typeof i18n !== 'undefined' ? i18n.t(k) : k;
+  const key = _quickType === 'income' ? 'quick_income' : 'quick_expense';
+  const title = $('quick-trans-title');
+  if (title) { title.setAttribute('data-i18n', key); title.textContent = t(key); }
+  const modal = $('modal-quick-trans');
+  if (modal) modal.dataset.type = _quickType;
+  $('quick-trans-desc').value = '';
+  $('quick-trans-desc').placeholder = t(_quickType === 'income' ? 'quick_desc_ph_income' : 'quick_desc_ph_expense');
+  $('quick-trans-amount').value = '';
+  $('quick-trans-error')?.classList.add('hidden');
+  const lang = (typeof i18n !== 'undefined' && i18n.lang) ? i18n.lang() : 'pt';
+  const today = new Date();
+  $('quick-trans-date-text').textContent = `${t('quick_today')} · ${today.toLocaleDateString(lang === 'en' ? 'en-US' : 'pt-BR', { weekday: 'long', day: '2-digit', month: 'long' })}`;
+  setQuickFab(false);
+  lastModalOpen = 0;
+  openModal('modal-quick-trans');
+  setTimeout(() => $('quick-trans-desc')?.focus(), 350);
+}
+
+let _savingQuick = false;
+async function saveQuickTransaction(e) {
+  if (e) e.preventDefault();
+  if (_savingQuick) return;
+  const t = (k) => typeof i18n !== 'undefined' ? i18n.t(k) : k;
+  const amount = roundAmount($('quick-trans-amount').value);
+  if (!(amount > 0)) {
+    $('quick-trans-error')?.classList.remove('hidden');
+    $('quick-trans-amount').focus();
+    return;
+  }
+  _savingQuick = true;
+  const id = Date.now().toString();
+  const desc = $('quick-trans-desc').value.trim() || t(_quickType === 'income' ? 'quick_income' : 'quick_expense');
+  const data = {
+    id,
+    type: _quickType,
+    desc,
+    amount,
+    date: toDateStr(new Date()),
+    recurrence: 'none',
+    installments: 0,
+    createdAt: new Date().toISOString()
+  };
+  play('click');
+  showLoading('loading_saving');
+  try {
+    await userRef(`transactions/${id}`).set(data);
+    if (!S.transactions.some(x => x.id === id)) S.transactions.push(data);
+    S.lastRenderedYear = null;
+    refreshCalendar();
+    hideLoading();
+    closeModal('modal-quick-trans');
+    returnToFinances();
+    showToast(t('finance_added_toast')); // depois de abrir (openModal limpa os toasts)
+  } catch (err) {
+    console.error('Erro ao lançar transação rápida:', err);
+    hideLoading();
+    createToast({ title: 'Erro', message: t('err_process_transaction'), type: 'error', icon: 'error' });
+  } finally {
+    setTimeout(() => _savingQuick = false, 400);
+  }
+}
+
+function initQuickTransactions() {
+  const main = $('btn-quick-fab');
+  if (!main || main.dataset.bound) return;
+  main.dataset.bound = '1';
+  main.onclick = (e) => {
+    e.stopPropagation();
+    play('click');
+    setQuickFab(!$('quick-fab').classList.contains('open'));
+  };
+  document.querySelectorAll('#quick-fab [data-quick]').forEach(b => {
+    b.onclick = (e) => { e.stopPropagation(); openQuickTransaction(b.dataset.quick); };
+  });
+  // Toque fora do FAB fecha as opções
+  document.addEventListener('pointerdown', (e) => {
+    if (!e.target.closest('#quick-fab')) setQuickFab(false);
+  });
+  $('quick-trans-form').onsubmit = saveQuickTransaction;
+  $('quick-trans-amount').addEventListener('input', () => $('quick-trans-error')?.classList.add('hidden'));
+  $('btn-close-quick-trans').onclick = () => { closeModal('modal-quick-trans'); returnToFinances(); };
 }
 
 function formatVal(v) {
