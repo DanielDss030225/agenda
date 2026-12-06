@@ -1696,6 +1696,7 @@ h1, h2, h3, h4,
 }
 
 #view-week .week-allday-cell:hover { background-color: var(--vg-card-hover); }
+
 #view-week .week-allday-cell.today:hover { background-color: rgba(124, 58, 237, .12); }
 
 /* ---------- CARDS DE EVENTO / FINANÇA — sem movimento ----------
@@ -2338,4 +2339,42 @@ h1, h2, h3, h4,
 .quick-fab-action .quick-fab-label {
   padding: 6px 10px;
   font-size: .78rem !important;
+}
+
+/* Modais no WebView: respeita a área ocupada pela barra nativa inferior. */
+:root {
+  --modal-safe-bottom: max(env(safe-area-inset-bottom, 0px), var(--safe-bottom, 0px));
+}
+
+.modal-overlay {
+  height: 100vh;
+  height: 100dvh;
+  max-height: 100dvh;
+  box-sizing: border-box;
+  padding-bottom: var(--modal-safe-bottom);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
+.modal-sheet {
+  max-height: calc(100vh - var(--modal-safe-bottom) - 16px);
+  max-height: calc(100dvh - var(--modal-safe-bottom) - 16px);
+}
+
+.modal-sheet-auto {
+  max-height: 60vh;
+  max-height: min(60dvh, calc(100dvh - var(--modal-safe-bottom) - 16px));
+}
+
+.modal-sheet-auto .modal-body {
+  flex: 0 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
+@media (min-width: 900px) {
+  .modal-overlay {
+    padding-bottom: max(24px, var(--modal-safe-bottom));
+  }
 }
