@@ -1489,7 +1489,17 @@ function updateGlobalFinanceSummary() {
       const nextMonthDate = new Date(y, m + 1, 1);
       const locale = typeof i18n !== 'undefined' ? i18n.t('locale') : 'pt-BR';
       const nextMonthName = nextMonthDate.toLocaleDateString(locale, { month: 'long' });
-      carryOverText.textContent = `${typeof i18n !== 'undefined' ? i18n.t('carry_over_btn_prefix') || 'Postergar saldo negativo para ' : 'Postergar saldo negativo para '} ${nextMonthName}`;
+      const coFull = (typeof i18n !== 'undefined' ? i18n.t('carry_over_btn_prefix') : '') || 'Postergar saldo negativo para ';
+      const coShort = (typeof i18n !== 'undefined' ? i18n.t('carry_over_btn_short') : '') || 'Postergar para';
+      // Texto completo em telas maiores e resumido em telas pequenas (ver viewgo-theme.css)
+      carryOverText.innerHTML = '';
+      const spFull = document.createElement('span');
+      spFull.className = 'txt-full';
+      spFull.textContent = `${coFull.trim()} ${nextMonthName}`;
+      const spShort = document.createElement('span');
+      spShort.className = 'txt-short';
+      spShort.textContent = `${coShort.trim()} ${nextMonthName}`;
+      carryOverText.append(spFull, spShort);
 
       // Armazena valor absoluto do saldo para o botão
       $('btn-carry-over').onclick = async (e) => {
@@ -3082,6 +3092,11 @@ document.addEventListener('DOMContentLoaded', () => {
     b.onclick = () => { play('click'); setView(b.dataset.view); };
   });
   if ($('bottom-nav-menu')) $('bottom-nav-menu').onclick = () => { play('click'); toggleSideMenu(true); };
+  // Atalhos "Finanças": barra inferior (mobile) e ao lado do "Hoje" (telas maiores)
+  ['bottom-nav-finances', 'btn-month-finances', 'btn-week-finances'].forEach(id => {
+    const el = $(id);
+    if (el) el.onclick = () => { play('click'); toggleSideMenu(false); openFinances(); };
+  });
   $('btn-view-year').onclick = () => setView('year');
   $('btn-view-ai').onclick = () => setView('ai');
   $('btn-agent-side').onclick = () => { toggleSideMenu(false); setView('ai'); };

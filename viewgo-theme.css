@@ -609,8 +609,12 @@ h1, h2, h3, h4,
 
 /* Diálogos centralizados (desktop) seguem o estilo isWide do ViewGo */
 @media (min-width: 900px) {
-  .modal-sheet {
-    box-shadow: var(--vg-shadow-dialog);
+   .modal-sheet {
+    max-height: 95vh !important;
+    min-height: 95vh !important;
+    width: 100% !important;
+    max-width: 600px !important;
+    border-radius: 20px !important;
   }
 }
 
@@ -1824,3 +1828,194 @@ h1, h2, h3, h4,
 /* Recorrências incompatíveis ficam esmaecidas no select */
 #evt-recurrence option:disabled,
 #trans-recurrence option:disabled { color: var(--vg-text-muted); }
+
+/* =========================================================
+   BOTÃO "POSTERGAR SALDO NEGATIVO" — cabe em telas pequenas
+   ========================================================= */
+#btn-carry-over {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-width: 0;
+  max-width: 100%;
+  white-space: normal;
+  height: auto;
+  min-height: 40px;
+}
+#btn-carry-over > .material-symbols-outlined {
+  flex: 0 0 auto;
+  font-size: 16px !important;
+}
+#btn-carry-over #carry-over-text,
+#btn-carry-over #carry-over-text span {
+  font-size: .8rem !important;
+  font-weight: 600;
+  line-height: 1.25;
+  text-align: center;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  min-width: 0;
+}
+#btn-carry-over #carry-over-text { flex: 0 1 auto; }
+#btn-carry-over .txt-short { display: none; }
+@media (max-width: 480px) {
+  #btn-carry-over .txt-full { display: none; }
+  #btn-carry-over .txt-short { display: inline; }
+  #btn-carry-over #carry-over-text,
+  #btn-carry-over #carry-over-text span { font-size: .75rem !important; }
+}
+
+/* =========================================================
+   ATALHO "FINANÇAS" — ao lado do "Hoje" (telas maiores)
+   e item na barra de navegação inferior (mobile)
+   ========================================================= */
+.cal-nav-actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-shrink: 0;
+}
+.cal-nav-finance {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  white-space: nowrap;
+}
+.cal-nav-finance .material-symbols-outlined {
+  font-size: 20px !important;
+}
+.cal-nav-finance span:not(.material-symbols-outlined) {
+  font-size: 16px !important;
+  font-weight: 600;
+}
+@media (max-width: 899px) {
+  .cal-nav-finance { display: none !important; }
+}
+
+/* =========================================================
+   BARRA DE FINANÇAS SUPERIOR — só Receitas / Despesas / Final
+   + rodapé indicando que a barra é clicável
+   ========================================================= */
+#finance-global-summary .finance-submetrics { display: none !important; }
+
+#finance-global-summary { transition: background var(--vg-dur) var(--vg-ease); }
+
+.finance-bar-hint {
+  grid-column: 1 / -1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  margin: 0;
+  padding: 6px 0 0;
+  border-top: 1px dashed var(--vg-border);
+  color: var(--vg-accent);
+  font-family: var(--vg-font);
+  font-size: .75rem;
+  font-weight: 600;
+  line-height: 1.2;
+  user-select: none;
+}
+.finance-bar-hint .material-symbols-outlined {
+  font-size: 16px !important;
+  transition: transform var(--vg-dur) var(--vg-ease);
+}
+.finance-bar-hint .material-symbols-outlined:last-child { margin-left: -2px; }
+
+@media (hover: hover) and (pointer: fine) {
+  #finance-global-summary:hover { background: var(--vg-card-hover) !important; }
+  #finance-global-summary:hover .finance-bar-hint .material-symbols-outlined:last-child {
+    transform: translateX(3px);
+  }
+}
+#finance-global-summary:active .finance-bar-hint { opacity: .7; }
+
+/* =========================================================
+   MODAL DE FINANÇAS — header fixo; resumo + lista rolam juntos
+   (a lista deixa de ter rolagem própria)
+   ========================================================= */
+#modal-finances .modal-sheet {
+  display: flex;
+  flex-direction: column;
+  max-height: 92dvh;
+}
+#modal-finances .modal-header,
+#modal-finances .modal-handle { flex-shrink: 0; }
+
+#modal-finances .modal-body {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  -webkit-overflow-scrolling: touch;
+  padding-bottom: calc(16px + var(--safe-bottom, 0px));
+}
+/* Nada dentro do corpo encolhe: quem rola é o corpo inteiro */
+#modal-finances .modal-body > * { flex-shrink: 0; }
+
+#finance-list {
+  max-height: none !important;
+  min-height: 0 !important;
+  overflow: visible !important;
+  padding-right: 0 !important;
+}
+
+/* Itens da lista: info encolhe com reticências, valor nunca quebra */
+#finance-list .finance-item {
+  justify-content: space-between;
+  gap: 10px;
+  min-width: 0;
+}
+#finance-list .finance-item > div:first-child {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+#finance-list .finance-item > div:first-child > div:last-child {
+  min-width: 0;
+  overflow: hidden;
+}
+#finance-list .finance-item .fin-title {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+#finance-list .finance-item > div:last-child {
+  flex: 0 0 auto;
+  gap: 0 !important;
+}
+#finance-list .finance-item > div:last-child > div {
+  white-space: nowrap;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+@media (max-width: 480px) {
+  #finance-list .finance-item { padding: 10px !important; }
+  #finance-list .finance-item > div:first-child { gap: 8px !important; }
+  #finance-list .finance-item > div:last-child > div { font-size: .8rem !important; }
+  #modal-finances .finance-summary-grid { gap: 8px !important; margin-bottom: 14px !important; }
+  #modal-finances .finance-summary-grid > div { padding: 10px 8px !important; }
+  #modal-finances .finance-summary-grid [id^="fin-total-"] {
+    font-size: 1rem !important;
+    white-space: nowrap;
+  }
+}
+
+/* Modal de finanças com ALTURA FIXA: filtrar/selecionar itens não muda o tamanho */
+#modal-finances .modal-sheet {
+  height: 88dvh;
+  max-height: 88dvh !important;
+}
+@media (min-width: 900px) {
+  #modal-finances .modal-sheet {
+    height: min(85vh, 820px);
+    max-height: min(85vh, 820px) !important;
+  }
+}
+/* Mensagem de lista vazia centralizada no espaço restante */
+#finance-list:has(> .empty-state:only-child) {
+  min-height: 160px !important;
+  justify-content: center;
+}

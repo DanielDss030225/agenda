@@ -896,8 +896,13 @@
         <!-- MONTH VIEW -->
         <div id="view-month" class="cal-view active">
           <div class="cal-nav">
-            <button id="btn-today" class="btn btn-ghost btn-sm-text" data-i18n="btn_today"
-              style="font-size: 18px;">Hoje</button>
+            <div class="cal-nav-actions">
+              <button id="btn-today" class="btn btn-ghost btn-sm-text" data-i18n="btn_today" style="font-size: 18px;">Hoje</button>
+              <button id="btn-month-finances" type="button" class="btn btn-ghost btn-sm-text cal-nav-finance">
+                <span class="material-symbols-outlined">account_balance_wallet</span>
+                <span data-i18n="finance_title">Finanças</span>
+              </button>
+            </div>
             <div class="cal-nav-btns">
               <button id="btn-prev-month" class="btn btn-ghost btn-icon-sm">
                 <span class="material-symbols-outlined">chevron_left</span>
@@ -984,6 +989,13 @@
                   <span id="carry-over-text">Postergar saldo negativo para o próximo mês</span>
                 </button>
               </div>
+
+              <!-- Indica que a barra é clicável (abre as finanças do mês) -->
+              <p class="finance-bar-hint" aria-hidden="true">
+                <span class="material-symbols-outlined">touch_app</span>
+                <span class="finance-bar-hint-text" data-i18n="finance_bar_hint">Ver finanças do mês</span>
+                <span class="material-symbols-outlined">chevron_right</span>
+              </p>
             </div>
           </div>
           <!-- Área do calendário (dias da semana + grade + setas).
@@ -1011,7 +1023,13 @@
         <!-- WEEK VIEW -->
         <div id="view-week" class="cal-view">
           <div class="cal-nav">
-            <button id="btn-week-today" class="btn btn-ghost btn-sm-text" data-i18n="btn_today">Hoje</button>
+            <div class="cal-nav-actions">
+              <button id="btn-week-today" class="btn btn-ghost btn-sm-text" data-i18n="btn_today">Hoje</button>
+              <button id="btn-week-finances" type="button" class="btn btn-ghost btn-sm-text cal-nav-finance">
+                <span class="material-symbols-outlined">account_balance_wallet</span>
+                <span data-i18n="finance_title">Finanças</span>
+              </button>
+            </div>
             <div class="cal-nav-btns">
               <button id="btn-prev-week" class="btn btn-ghost btn-icon-sm">
                 <span class="material-symbols-outlined">chevron_left</span>
@@ -1112,6 +1130,10 @@
         <button type="button" class="bottom-nav-item" data-view="year">
           <span class="bottom-nav-icon"><span class="material-symbols-outlined">grid_view</span></span>
           <span class="bottom-nav-label" data-i18n="btn_year">Ano</span>
+        </button>
+        <button type="button" class="bottom-nav-item" id="bottom-nav-finances">
+          <span class="bottom-nav-icon"><span class="material-symbols-outlined">account_balance_wallet</span></span>
+          <span class="bottom-nav-label" data-i18n="bottom_nav_finance">Finança</span>
         </button>
         <button type="button" class="bottom-nav-item" id="bottom-nav-menu">
           <span class="bottom-nav-icon"><span class="material-symbols-outlined">menu</span></span>

@@ -79,6 +79,8 @@ const TRANSLATIONS = {
     btn_month: 'Mês',
     btn_week: 'Semana',
     bottom_nav_menu: 'Menu',
+    bottom_nav_finance: 'Finança',
+    finance_bar_hint: 'Ver finanças do mês',
     week_all_day: 'Dia todo',
     btn_year: 'Ano',
     btn_ai: 'IA',
@@ -182,6 +184,7 @@ const TRANSLATIONS = {
     finance_pending: 'Falta Pagar',
     finance_status_label: 'Status de Pagamento',
     carry_over_btn_prefix: 'Postergar saldo negativo para ',
+    carry_over_btn_short: 'Postergar para',
     finance_type_postponed: 'POSTERGADO',
     finance_postponed_sent: 'POSTERGAÇÃO',
     finance_deficit_received: 'MÊS_ANTERIOR',
@@ -425,6 +428,8 @@ const TRANSLATIONS = {
     btn_month: 'Month',
     btn_week: 'Week',
     bottom_nav_menu: 'Menu',
+    bottom_nav_finance: 'Finance',
+    finance_bar_hint: 'View monthly finances',
     week_all_day: 'All day',
     btn_year: 'Year',
     btn_ai: 'AI',
@@ -529,6 +534,7 @@ const TRANSLATIONS = {
     finance_pending: 'Pending',
     finance_status_label: 'Payment Status',
     carry_over_btn_prefix: 'Launch in',
+    carry_over_btn_short: 'Carry over to',
 
     // ---- Search Modal ----
     search_title: 'Search',

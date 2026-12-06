@@ -2556,7 +2556,8 @@ select {
 
   /* Transforma "Sheets" mobile em Janelas Centrais (Caixa) */
   .modal-sheet {
-    max-height: 90vh !important;
+    max-height: 95vh !important;
+    min-height: 95vh !important;
     width: 100% !important;
     max-width: 600px !important;
     border-radius: 20px !important;
