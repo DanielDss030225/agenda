@@ -1665,7 +1665,7 @@ function initMonthSwiper(year) {
           ${pillsHtml}
           ${(allItems.length > 2 ? `<div class="day-more">+${allItems.length - 2} ${dayMore}</div>` : '')}
         </div>
-        ${(ws && S.userScale ? `<div class="day-work-label ${ws.isOff ? 'off' : 'work'}">${i18n.t(ws.isOff ? 'badge_off' : 'badge_work')}</div><div class="day-work-dot ${ws.isOff ? 'off' : 'work'}"> </div>` : '')}
+        ${(ws && S.userScale ? `<div class="day-work-dot ${ws.isOff ? 'off' : 'work'}" aria-label="${i18n.t(ws.isOff ? 'tutorial_off_dot' : 'tutorial_work_dot')}"></div>` : '')}
       `;
       cell.onclick = (e) => { e.stopPropagation(); play('click'); openDayModal(d); };
       slide.appendChild(cell);

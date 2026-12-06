@@ -1321,18 +1321,6 @@ select {
   overflow: hidden;
 }
 
-/* Reflexo sutil na célula */
-.day-cell.fifth-biz-day::after {
-  content: '';
-  position: absolute;
-  bottom: 0;
-  right: 0;
-  width: 32px;
-  height: 32px;
-  background: radial-gradient(circle, rgba(22,163,74,0.12) 0%, transparent 70%);
-  pointer-events: none;
-}
-
 .day-cell.fifth-biz-day.today {
   background: linear-gradient(160deg, var(--primary-lt) 55%, #dcfce7 100%);
   border-left: 2.5px solid #16a34a;
@@ -1415,27 +1403,6 @@ select {
 .day-work-dot.off {
   background: #22c55e;
 }
-
-.day-work-label {
-  position: absolute;
-  bottom: -1px;
-  right: 12px;
-  font-size: 0.45rem;
-
-  text-transform: uppercase;
-  letter-spacing: 0.02em;
-  opacity: 0.8;
-}
-
-.day-work-label.work {
-  color: #ef4444;
-}
-
-.day-work-label.off {
-  color: #22c55e;
-}
-
-
 
 /* ===== YEAR VIEW ===== */
 .year-grid {
