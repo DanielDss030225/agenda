@@ -91,6 +91,45 @@
             gap: 16px;
         }
 
+        .user-filter {
+            position: relative;
+            max-width: 520px;
+            margin: 16px 0;
+        }
+
+        .user-filter .material-symbols-outlined {
+            position: absolute;
+            left: 14px;
+            top: 50%;
+            transform: translateY(-50%);
+            color: var(--text3);
+            pointer-events: none;
+        }
+
+        .user-filter input {
+            width: 100%;
+            min-height: 48px;
+            padding: 12px 14px 12px 46px;
+            border: 1px solid var(--border);
+            border-radius: 12px;
+            background: var(--surface);
+            color: var(--text);
+            font: inherit;
+            outline: none;
+        }
+
+        .user-filter input:focus {
+            border-color: var(--primary);
+            box-shadow: 0 0 0 3px color-mix(in srgb, var(--primary) 16%, transparent);
+        }
+
+        .user-list-status {
+            min-height: 20px;
+            margin: 0 0 12px;
+            color: var(--text3);
+            font-size: 0.82rem;
+        }
+
         .user-card {
             background: var(--surface);
             padding: 16px;
@@ -145,6 +184,44 @@
             font-size: 0.75rem;
             color: var(--text3);
             
+        }
+
+        .active-users-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(min(100%, 190px), 1fr));
+            gap: 12px;
+        }
+
+        .active-user-card {
+            min-width: 0;
+            padding: 12px;
+            gap: 10px;
+        }
+
+        .active-user-card .user-avatar {
+            width: 36px;
+            height: 36px;
+            font-size: 0.9rem;
+        }
+
+        .active-user-card .user-info > div {
+            overflow: hidden;
+            font-size: 0.85rem;
+            text-overflow: ellipsis;
+            white-space: nowrap;
+        }
+
+        .active-user-card .user-info p {
+            color: var(--primary);
+            font-size: 0.7rem;
+        }
+
+        .active-user-card .user-info .active-user-meta {
+            overflow: hidden;
+            color: var(--text3);
+            font-size: 0.66rem;
+            text-overflow: ellipsis;
+            white-space: nowrap;
         }
 
         /* Modal Customizations */
@@ -337,9 +414,17 @@
             </p>
         </div>
 
+        <label class="user-filter" for="user-filter-input">
+            <span class="material-symbols-outlined" aria-hidden="true">search</span>
+            <input id="user-filter-input" type="search" autocomplete="off"
+                placeholder="Filtrar por nome ou e-mail" aria-label="Filtrar usuários por nome ou e-mail">
+        </label>
+        <p class="user-list-status" id="user-list-status" aria-live="polite"></p>
+
         <div class="user-grid" id="user-grid">
             <!-- Usuários serão carregados aqui -->
         </div>
+        <div id="user-list-sentinel" aria-hidden="true" style="height: 1px;"></div>
     </div>
 
     <!-- User Modal (Styled using index.html modal pattern) -->
@@ -386,6 +471,14 @@
                     <span class="data-value" id="modal-user-created">--</span>
                 </div>
                 <div class="data-row">
+                    <span class="data-label">Acessos ao sistema</span>
+                    <span class="data-value" id="modal-user-access-count">--</span>
+                </div>
+                <div class="data-row">
+                    <span class="data-label">Último acesso</span>
+                    <span class="data-value" id="modal-user-last-access">--</span>
+                </div>
+                <div class="data-row">
                     <span class="data-label">Config Escolhida</span>
                     <span class="data-value" id="modal-user-scale">--</span>
                 </div>
@@ -424,7 +517,7 @@
             <div class="modal-body modal-scroll">
                 <p style="color: var(--text3); font-size: 0.85rem; margin-bottom: 20px;">Usuários que realizaram pelo
                     menos uma ação hoje:</p>
-                <div id="active-users-list" style="display: flex; flex-direction: column; gap: 12px;">
+                <div id="active-users-list" class="active-users-grid">
                     <!-- Lista de usuários ativos -->
                 </div>
             </div>

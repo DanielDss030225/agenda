@@ -239,6 +239,19 @@ function userRef(path = '') {
   return db.ref(`users/${S.currentUser}${path ? '/' + path : ''}`);
 }
 
+async function recordUserAccess() {
+  if (!S.currentUser) return;
+  try {
+    const statsRef = userRef('stats');
+    await Promise.all([
+      statsRef.child('accessCount').transaction(count => (Number(count) || 0) + 1),
+      statsRef.child('lastAccessAt').set(firebase.database.ServerValue.TIMESTAMP)
+    ]);
+  } catch (e) {
+    console.warn('Não foi possível registrar o acesso do usuário:', e);
+  }
+}
+
 async function saveProfile() {
   if (!S.currentUser) return;
   await userRef().update({
@@ -594,6 +607,7 @@ firebase.auth().onAuthStateChanged(async (user) => {
   if (user) {
     console.log("User logged in:", user.uid);
     S.currentUser = user.uid;
+    recordUserAccess();
 
     try {
       const snap = await userRef().once('value');

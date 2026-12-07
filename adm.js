@@ -18,6 +18,34 @@ const db = firebase.database();
 
 let allUsers = {};
 let currentModalUserId = null;
+const USERS_PER_BATCH = 10;
+let filteredUsers = [];
+let renderedUsersCount = 0;
+let userListObserver = null;
+let userHasScrolled = false;
+
+const userFilterInput = document.getElementById('user-filter-input');
+if (userFilterInput) {
+    userFilterInput.addEventListener('input', applyUserFilter);
+}
+
+if ('IntersectionObserver' in window) {
+    userListObserver = new IntersectionObserver(entries => {
+        if (userHasScrolled && entries.some(entry => entry.isIntersecting)) renderNextUsersBatch();
+    }, { rootMargin: '250px 0px' });
+    const sentinel = document.getElementById('user-list-sentinel');
+    if (sentinel) userListObserver.observe(sentinel);
+}
+
+window.addEventListener('scroll', () => {
+    userHasScrolled = true;
+    if (!userListObserver) {
+        const sentinel = document.getElementById('user-list-sentinel');
+        if (sentinel && sentinel.getBoundingClientRect().top < window.innerHeight + 250) {
+            renderNextUsersBatch();
+        }
+    }
+}, { passive: true });
 
 function checkAdminPass() {
     const input = document.getElementById('admin-pass');
@@ -55,7 +83,7 @@ async function loadDashboard() {
         });
         document.getElementById('total-actions-val').textContent = totalActionsToday;
 
-        renderUserGrid(userList);
+        applyUserFilter();
     } catch (e) {
         console.error("Erro ao carregar dashboard:", e);
         const errorEl = document.getElementById('auth-error');
@@ -67,24 +95,58 @@ async function loadDashboard() {
     }
 }
 
-function renderUserGrid(users) {
-    const grid = document.getElementById('user-grid');
-    grid.innerHTML = '';
+function applyUserFilter() {
+    const query = (userFilterInput?.value || '').trim().toLocaleLowerCase('pt-BR');
+    const userList = Object.entries(allUsers).map(([id, data]) => ({ id, ...data }));
 
-    users.forEach(user => {
+    // A busca percorre a lista completa recebida do Firebase, não apenas os cartões renderizados.
+    filteredUsers = query
+        ? userList.filter(user => {
+            const name = String(user.displayName || '').toLocaleLowerCase('pt-BR');
+            const email = String(user.email || '').toLocaleLowerCase('pt-BR');
+            return name.includes(query) || email.includes(query);
+        })
+        : userList;
+
+    const grid = document.getElementById('user-grid');
+    const status = document.getElementById('user-list-status');
+    grid.innerHTML = '';
+    renderedUsersCount = 0;
+    if (filteredUsers.length === 0 && status) {
+        status.textContent = 'Nenhum usuário encontrado.';
+        return;
+    }
+    renderNextUsersBatch();
+}
+
+function renderNextUsersBatch() {
+    const grid = document.getElementById('user-grid');
+    const status = document.getElementById('user-list-status');
+    if (!grid || !status || renderedUsersCount >= filteredUsers.length) return;
+
+    const nextBatch = filteredUsers.slice(renderedUsersCount, renderedUsersCount + USERS_PER_BATCH);
+
+    nextBatch.forEach(user => {
         const char = (user.displayName || user.email || '?').charAt(0).toUpperCase();
         const card = document.createElement('div');
         card.className = 'user-card';
-        card.innerHTML = `
-            <div class="user-avatar">${char}</div>
-            <div class="user-info">
-                <div>${user.displayName || 'Sem Nome'}</div>
-                <p>${user.email || 'Sem Email'}</p>
-            </div>
-        `;
+        const avatar = document.createElement('div');
+        avatar.className = 'user-avatar';
+        avatar.textContent = char;
+        const info = document.createElement('div');
+        info.className = 'user-info';
+        const name = document.createElement('div');
+        name.textContent = user.displayName || 'Sem Nome';
+        const email = document.createElement('p');
+        email.textContent = user.email || 'Sem Email';
+        info.append(name, email);
+        card.append(avatar, info);
         card.onclick = () => openUserModal(user.id);
         grid.appendChild(card);
     });
+
+    renderedUsersCount += nextBatch.length;
+    status.textContent = `Exibindo ${renderedUsersCount} de ${filteredUsers.length} usuário${filteredUsers.length === 1 ? '' : 's'}.`;
 }
 
 function formatTime(seconds) {
@@ -100,6 +162,13 @@ function formatTime(seconds) {
     return res;
 }
 
+function formatLastAccess(timestamp, compact = false) {
+    if (!timestamp) return 'Sem registro';
+    const date = new Date(timestamp);
+    if (Number.isNaN(date.getTime())) return 'Sem registro';
+    return date.toLocaleString('pt-BR', compact ? { dateStyle: 'short', timeStyle: 'short' } : undefined);
+}
+
 function openUserModal(userId) {
     const user = allUsers[userId];
     if (!user) return;
@@ -109,6 +178,10 @@ function openUserModal(userId) {
     document.getElementById('modal-user-email').textContent = user.email || 'Sem Email';
     document.getElementById('modal-user-id').textContent = userId;
     document.getElementById('modal-user-created').textContent = user.createdAt ? new Date(user.createdAt).toLocaleString() : '--';
+    const accessCount = Number(user.stats?.accessCount) || 0;
+    const lastAccessAt = user.stats?.lastAccessAt;
+    document.getElementById('modal-user-access-count').textContent = `${accessCount} ${accessCount === 1 ? 'vez' : 'vezes'}`;
+    document.getElementById('modal-user-last-access').textContent = formatLastAccess(lastAccessAt);
     document.getElementById('modal-user-scale').textContent = user.scale ? (user.scale.display || 'Configurada') : 'Não personalizada';
 
     // Stats
@@ -211,22 +284,35 @@ function openActionsModal() {
     });
 
     if (activeUsers.length === 0) {
-        list.innerHTML = '<p style="text-align:center; color:var(--text3); font-size:0.85rem;">Nenhuma ação registrada hoje ainda.</p>';
+        const emptyState = document.createElement('p');
+        emptyState.textContent = 'Nenhuma ação registrada hoje ainda.';
+        emptyState.style.cssText = 'grid-column: 1 / -1; text-align: center; color: var(--text3); font-size: 0.85rem;';
+        list.appendChild(emptyState);
     } else {
         activeUsers.forEach(([id, data]) => {
             let userActionsToday = 0;
             Object.values(data.stats.dailyActions[today]).forEach(c => userActionsToday += c);
 
             const div = document.createElement('div');
-            div.className = 'user-card';
-            div.style.padding = '12px';
-            div.innerHTML = `
-                <div class="user-avatar" style="width:36px; height:36px; font-size:0.9rem;">${(data.displayName || data.email || '?').charAt(0).toUpperCase()}</div>
-                <div class="user-info">
-                    <div style="font-size:0.85rem;">${data.displayName || 'Sem Nome'}</div>
-                    <p style="font-size:0.7rem; color:var(--primary); ">${userActionsToday} ações hoje</p>
-                </div>
-            `;
+            div.className = 'user-card active-user-card';
+            const avatar = document.createElement('div');
+            avatar.className = 'user-avatar';
+            avatar.textContent = (data.displayName || data.email || '?').charAt(0).toUpperCase();
+            const info = document.createElement('div');
+            info.className = 'user-info';
+            const name = document.createElement('div');
+            name.textContent = data.displayName || 'Sem Nome';
+            const actions = document.createElement('p');
+            actions.textContent = `${userActionsToday} ${userActionsToday === 1 ? 'ação' : 'ações'} hoje`;
+            const accessCount = Number(data.stats?.accessCount) || 0;
+            const accessCountInfo = document.createElement('p');
+            accessCountInfo.className = 'active-user-meta';
+            accessCountInfo.textContent = `Acessos: ${accessCount}`;
+            const lastAccessInfo = document.createElement('p');
+            lastAccessInfo.className = 'active-user-meta';
+            lastAccessInfo.textContent = `Último: ${formatLastAccess(data.stats?.lastAccessAt, true)}`;
+            info.append(name, actions, accessCountInfo, lastAccessInfo);
+            div.append(avatar, info);
             div.onclick = () => { closeActionsModal(); openUserModal(id); };
             list.appendChild(div);
         });

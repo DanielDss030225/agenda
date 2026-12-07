@@ -2270,8 +2270,11 @@ h1, h2, h3, h4,
   .quick-fab.over-modal { bottom: calc(16px + var(--safe-bottom, 0px)); }
 }
 @media (min-width: 900px) {
-  /* Sobre o modal de finanças (janela central), alinha à borda da janela */
-  .quick-fab.over-modal { right: max(20px, calc(50vw - 300px + 16px)); bottom: calc(1vh + 16px); }
+  /* Mesmo sobre o modal, o botão permanece ancorado à viewport. */
+  .quick-fab.over-modal {
+    right: 20px;
+    bottom: calc(24px + var(--safe-bottom, 0px));
+  }
 }
 
 /* Botão de lançamento rápido 30% menor (56→39px; mini 44→31px) */
