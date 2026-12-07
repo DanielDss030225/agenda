@@ -2985,3 +2985,52 @@ h1, h2, h3, h4,
 }
 .scanner-retry-btn span:not(.material-symbols-outlined) { font-size: .85rem !important; font-weight: 600; }
 .scanner-retry-btn .material-symbols-outlined { font-size: 18px !important; }
+
+/* Scanner por IA: escolha do preço quando há mais de um para o produto */
+.price-options {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-bottom: 12px;
+}
+.price-options-title {
+  font-size: .75rem;
+  font-weight: 700;
+  letter-spacing: .05em;
+  text-transform: uppercase;
+  color: var(--vg-accent);
+}
+.price-option {
+  appearance: none;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  width: 100%;
+  padding: 12px 14px;
+  border: 1.5px solid var(--vg-border);
+  border-radius: var(--vg-r-input);
+  background: var(--vg-surface);
+  font-family: var(--vg-font);
+  text-align: left;
+  cursor: pointer;
+  transition: border-color var(--vg-dur) var(--vg-ease), background var(--vg-dur) var(--vg-ease);
+}
+.price-option strong {
+  font-size: 1.1rem !important;
+  font-weight: 800;
+  color: var(--vg-text-primary);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.price-option span {
+  font-size: .8rem !important;
+  font-weight: 500;
+  color: var(--vg-text-secondary);
+  text-align: right;
+}
+.price-option.active {
+  border-color: var(--vg-accent);
+  background: var(--vg-accent-glow);
+}
+.price-option.active strong { color: var(--vg-accent); }

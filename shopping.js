@@ -1,12 +1,14 @@
 /* ============================================================
-   LISTA DE COMPRAS — carrinho + leitura de etiquetas por OCR
+   LISTA DE COMPRAS — carrinho + leitura de etiquetas por IA
    ------------------------------------------------------------
    - Carrinho salvo no Firebase: users/{uid}/shoppingCart
        { budget, items/{id}: { desc, unitPrice, qty, unit:'un'|'kg', createdAt } }
    - Histórico p/ sugestões: users/{uid}/shoppingHistory/{chave}
        { desc, price, unit, count, last }
    - "Finalizar compra" cria UMA despesa de hoje com os itens dentro (items[]).
-   - OCR: Tesseract.js (carregado sob demanda), rodando no aparelho.
+   - Leitura: a foto vai para o Worker (/scanner-worker), que chama a IA
+     (Groq) e devolve descrição + preços. A IA não pode inventar preço;
+     se houver mais de um preço do mesmo produto, o usuário escolhe.
      Câmera ao vivo (getUserMedia) com moldura; se não houver, usa a
      câmera do sistema (<input capture>) e, por fim, digitação manual.
    Depende de app.js: S, userRef, openModal, closeModal, lastModalOpen,
@@ -16,7 +18,11 @@
 (function () {
   'use strict';
 
-  const TESSERACT_SRC = 'https://cdn.jsdelivr.net/npm/tesseract.js@5.1.1/dist/tesseract.min.js';
+  // Leitor de etiquetas por IA (Cloudflare Worker em /scanner-worker).
+  // A chave da IA fica no Worker; aqui vai só a URL pública dele.
+  // Pode ser sobrescrita definindo window.AGENDA_SCANNER_URL antes deste script.
+  const SCANNER_API_URL = String(window.AGENDA_SCANNER_URL || 'https://agenda-scanner.viewgoagenda.workers.dev').replace(/\/+$/, '');
+  const SCANNER_TIMEOUT_MS = 30000;
   const HISTORY_LIMIT = 300;
 
   // ---------- utilidades ----------
@@ -44,6 +50,7 @@
 
   // ---------- estado e sincronização ----------
   const C = { uid: null, ref: null, items: {}, budget: 0, history: {}, editingId: null };
+  let scannerHistoryEntry = false;
 
   function start() {
     if (typeof S === 'undefined' || !S.currentUser || C.uid === S.currentUser) return;
@@ -390,7 +397,6 @@
     start();
     renderAll();
     open('modal-cart');
-    warmOCR(); // deixa o OCR pronto antes do primeiro escaneamento
   }
 
   function onCartListClick(e) {
@@ -557,43 +563,52 @@
   }
 
   // ============================================================
-  // SCANNER: câmera + OCR
+  // SCANNER: câmera + leitura por IA
   // ============================================================
   let stream = null;
-  let workerPromise = null;
   let reading = false;
 
-  function loadScript(src) {
-    return new Promise((resolve, reject) => {
-      const s = document.createElement('script');
-      s.src = src;
-      s.async = true;
-      s.onload = resolve;
-      s.onerror = () => reject(new Error('Falha ao carregar o OCR'));
-      document.head.appendChild(s);
-    });
+  const scannerConfigured = () => /^https:\/\//.test(SCANNER_API_URL) && !/SEU-SUBDOMINIO/.test(SCANNER_API_URL);
+
+  function scanError(code) { const e = new Error(code); e.code = code; return e; }
+
+  // Envia a foto ao Worker, que consulta a IA e devolve descrição + preços lidos
+  async function callScanner(image) {
+    if (!scannerConfigured()) throw scanError('not_configured');
+    if (navigator.onLine === false) throw scanError('offline');
+    const user = (typeof firebase !== 'undefined' && firebase.auth) ? firebase.auth().currentUser : null;
+    if (!user) throw scanError('unauthorized');
+    const token = await user.getIdToken();
+    const ctrl = typeof AbortController === 'function' ? new AbortController() : null;
+    const timer = ctrl ? setTimeout(() => ctrl.abort(), SCANNER_TIMEOUT_MS) : null;
+    try {
+      const res = await fetch(`${SCANNER_API_URL}/scan`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
+        body: JSON.stringify({ image }),
+        signal: ctrl ? ctrl.signal : undefined
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) throw scanError(data.error || `http_${res.status}`);
+      return data;
+    } catch (err) {
+      if (err && err.name === 'AbortError') throw scanError('timeout');
+      if (err && err.code) throw err;
+      throw scanError(navigator.onLine === false ? 'offline' : 'network');
+    } finally {
+      if (timer) clearTimeout(timer);
+    }
   }
 
-  function warmOCR() {
-    if (!workerPromise) {
-      workerPromise = (window.Tesseract ? Promise.resolve() : loadScript(TESSERACT_SRC))
-        .then(() => window.Tesseract.createWorker('por', 1, {
-          logger: (m) => {
-            if (!reading || !m || typeof m.progress !== 'number') return;
-            const pct = Math.round(m.progress * 100);
-            const loading = /load|initializ|download/i.test(m.status || '');
-            setBusyText(loading ? t('shop_ocr_loading', { pct }) : t('shop_reading_pct', { pct }));
-          }
-        }))
-        .then(async (w) => {
-          // SPARSE_TEXT: etiquetas têm textos soltos em vários tamanhos
-          await w.setParameters({ tessedit_pageseg_mode: '11', preserve_interword_spaces: '1' });
-          return w;
-        })
-        .catch((e) => { workerPromise = null; throw e; });
-      workerPromise.catch(() => { });
+  function scanErrorNote(err) {
+    switch (err && err.code) {
+      case 'not_configured': return t('shop_ai_not_configured');
+      case 'offline': return t('shop_ai_offline');
+      case 'unauthorized': return t('shop_ai_unauthorized');
+      case 'rate_limited': return t('shop_ai_rate');
+      case 'image_too_large': return t('shop_ai_too_large');
+      default: return t('shop_ai_failed');
     }
-    return workerPromise;
   }
 
   async function openScanner() {
@@ -601,8 +616,16 @@
     renderBadges();
     hideSheet();
     setBusy(false);
+    const scannerWasOpen = !$id('modal-scanner').classList.contains('hidden');
     open('modal-scanner');
-    warmOCR();
+    if (!scannerWasOpen && !$id('modal-scanner').classList.contains('hidden')) {
+      try {
+        history.pushState({ ...(history.state || {}), viewgoShoppingScanner: true }, '', location.href);
+        scannerHistoryEntry = true;
+      } catch (e) {
+        console.warn('[Lista de compras] não foi possível registrar o histórico do scanner:', e);
+      }
+    }
     await startCamera();
   }
 
@@ -695,40 +718,23 @@
     let sy = (fr.top - vr.top - oy) / scale;
     let sw = fr.width / scale;
     let sh = fr.height / scale;
+    // Margem de 12% em volta da moldura: a IA aproveita o contexto
+    const mx = sw * 0.12, my = sh * 0.12;
+    sx -= mx; sy -= my; sw += mx * 2; sh += my * 2;
     sx = Math.max(0, sx); sy = Math.max(0, sy);
     sw = Math.min(vw - sx, sw); sh = Math.min(vh - sy, sh);
-    return prepareCanvas(v, sx, sy, sw, sh, 1200);
+    return prepareImage(v, sx, sy, sw, sh, 1280);
   }
 
-  // Redimensiona, converte para cinza e estica o contraste (ajuda muito o OCR)
-  function prepareCanvas(src, sx, sy, sw, sh, targetW) {
-    const k = Math.min(2.5, targetW / sw);
+  // Recorta/redimensiona mantendo as cores (lado maior até maxSide)
+  function prepareImage(src, sx, sy, sw, sh, maxSide) {
+    const k = Math.min(1.6, maxSide / Math.max(sw, sh));
     const c = document.createElement('canvas');
-    c.width = Math.max(1, Math.round(sw * k));
-    c.height = Math.max(1, Math.round(sh * k));
-    const g = c.getContext('2d', { willReadFrequently: true });
+    c.width = Math.max(32, Math.round(sw * k));
+    c.height = Math.max(32, Math.round(sh * k));
+    const g = c.getContext('2d');
+    g.imageSmoothingQuality = 'high';
     g.drawImage(src, sx, sy, sw, sh, 0, 0, c.width, c.height);
-    const img = g.getImageData(0, 0, c.width, c.height);
-    const d = img.data;
-    const hist = new Uint32Array(256);
-    const n = d.length / 4;
-    for (let i = 0; i < d.length; i += 4) {
-      const y = (d[i] * 299 + d[i + 1] * 587 + d[i + 2] * 114) / 1000 | 0;
-      d[i] = y;
-      hist[y]++;
-    }
-    // Percentis 1% e 99% para o contraste
-    let lo = 0, hi = 255, acc = 0;
-    for (let i = 0; i < 256; i++) { acc += hist[i]; if (acc >= n * 0.01) { lo = i; break; } }
-    acc = 0;
-    for (let i = 255; i >= 0; i--) { acc += hist[i]; if (acc >= n * 0.01) { hi = i; break; } }
-    const range = Math.max(1, hi - lo);
-    for (let i = 0; i < d.length; i += 4) {
-      let y = ((d[i] - lo) * 255 / range) | 0;
-      y = y < 0 ? 0 : y > 255 ? 255 : y;
-      d[i] = d[i + 1] = d[i + 2] = y;
-    }
-    g.putImageData(img, 0, 0);
     return c;
   }
 
@@ -738,7 +744,7 @@
     if (!canvas) return;
     click();
     flash();
-    await runOCR(canvas);
+    await runAI(canvas);
   }
 
   function flash() {
@@ -760,142 +766,69 @@
         im.onerror = rej;
         im.src = url;
       });
-      const canvas = prepareCanvas(img, 0, 0, img.naturalWidth, img.naturalHeight, 1400);
-      await runOCR(canvas);
+      const canvas = prepareImage(img, 0, 0, img.naturalWidth, img.naturalHeight, 1600);
+      await runAI(canvas);
     } catch (err) {
       console.error('[Lista de compras] erro ao ler a foto:', err);
-      openSheet({}, null, t('shop_ocr_failed'));
+      openSheet({}, null, t('shop_ai_failed'));
     } finally {
       URL.revokeObjectURL(url);
     }
   }
 
-  async function runOCR(canvas) {
+  async function runAI(canvas) {
     reading = true;
-    setBusy(true, t('shop_reading'));
-    let thumb = null;
-    try { thumb = canvas.toDataURL('image/jpeg', 0.6); } catch (e) { /* ignore */ }
+    setBusy(true, t('shop_ai_reading'));
+    let image = null;
+    try { image = canvas.toDataURL('image/jpeg', 0.82); } catch (e) { /* ignore */ }
     try {
-      const worker = await warmOCR();
-      const { data } = await worker.recognize(canvas);
-      const r = parseLabel(data);
-      const note = (r.price && r.desc) ? t('shop_ocr_ok')
-        : (r.price || r.desc) ? t('shop_ocr_partial') : t('shop_ocr_failed');
-      openSheet(r, thumb, note);
+      if (!image) throw scanError('bad_image');
+      const r = await callScanner(image);
+      const options = priceOptions(r);
+      const desc = typeof r.description === 'string' ? r.description.trim() : '';
+      let note;
+      if (options.length > 1) note = t('shop_ai_choose', { n: options.length });
+      else if (options.length === 1) note = desc ? t('shop_ai_ok') : t('shop_ai_no_desc');
+      else note = desc ? t('shop_ai_no_price') : t('shop_ai_nothing');
+      openSheet({
+        desc,
+        price: options.length === 1 ? options[0].value : null,
+        unit: options.length === 1 ? options[0].unit : (r.soldByWeight ? 'kg' : 'un'),
+        minQty: options.length === 1 ? options[0].minQty : null,
+        options: options.length > 1 ? options : null
+      }, image, note);
     } catch (err) {
-      console.error('[Lista de compras] erro no OCR:', err);
-      openSheet({}, thumb, navigator.onLine === false ? t('shop_ocr_offline') : t('shop_ocr_failed'));
+      console.error('[Lista de compras] erro na leitura por IA:', err && err.code, err);
+      openSheet({}, image, scanErrorNote(err));
     } finally {
       reading = false;
       setBusy(false);
     }
   }
 
-  // ---------- interpretação do texto da etiqueta ----------
-  const PER_UNIT_RE = /(\/\s*(kg|k9|kq|l|lt|un|und|100\s*g|100\s*ml))|(r\s?\$\s*\/)|(pre[cç]o\s*(por|do|p\/)\s*(kg|quilo|litro|lt|l|100))|(\bpor\s*(kg|quilo|litro)\b)/i;
-  const STOP_RE = /\b(oferta|promo[cç][aã]o|pre[cç]o|valor|unit[aá]rio|c[oó]digo|c[oó]d|validade|venc|ean|leve|pague|cada|economize|clube|cart[aã]o|desconto|de\s*:|por\s*:|sku|plu|data|imposto|tributos)\b/i;
-
-  function cleanText(s) {
-    return String(s || '').replace(/[|_~`^"“”'´]+/g, ' ').replace(/\s+/g, ' ').trim();
-  }
-
-  function tidyDesc(s) {
-    s = s.replace(/[^0-9A-Za-zÀ-ÿ%.,/\-\s]/g, ' ').replace(/\s+/g, ' ').trim();
-    s = s.replace(/^[\s.,/-]+|[\s.,/-]+$/g, '');
-    return s.split(' ').map(w => {
-      if (/^\d+([.,]\d+)?(g|kg|mg|ml|l|lt|un|cm|m)$/i.test(w)) return w.toLowerCase();
-      if (w.length <= 2 && /^[A-Z]+$/.test(w)) return w; // siglas curtas
-      return w.charAt(0).toUpperCase() + w.slice(1).toLowerCase();
-    }).join(' ').slice(0, 60);
-  }
-
-  function wordHeight(words, digits) {
-    let h = 0;
-    (words || []).forEach(w => {
-      if (w.text && w.text.replace(/\D/g, '').includes(digits)) h = Math.max(h, w.h);
+  // Monta as opções de preço que o usuário pode escolher.
+  // A IA só devolve preços com evidência na foto (o Worker descarta o resto).
+  function priceOptions(r) {
+    const all = (Array.isArray(r && r.prices) ? r.prices : [])
+      .filter(x => x && Number(x.value) > 0)
+      .map(x => ({
+        value: round2(x.value),
+        kind: x.kind || 'regular',
+        label: String(x.label || '').trim() || t(`shop_kind_${x.kind || 'regular'}`),
+        minQty: Number.isInteger(x.minQty) && x.minQty > 1 ? x.minQty : null,
+        unit: (x.kind === 'per_kg' || (r.soldByWeight && x.kind !== 'reference')) ? 'kg' : 'un'
+      }));
+    // Preço "de referência" (R$/kg de produto embalado) só entra se não houver outro
+    const payable = all.filter(x => x.kind !== 'reference');
+    const list = payable.length ? payable : all.map(x => ({ ...x, unit: 'kg' }));
+    // Mesmo valor repetido: fica uma opção só
+    const seen = new Set();
+    return list.filter(x => {
+      const k = `${x.value.toFixed(2)}|${x.unit}`;
+      if (seen.has(k)) return false;
+      seen.add(k);
+      return true;
     });
-    return h;
-  }
-
-  function parseLabel(data) {
-    let lines = (data.lines || []).map(l => ({
-      text: cleanText(l.text),
-      h: l.bbox ? (l.bbox.y1 - l.bbox.y0) : 10,
-      y: l.bbox ? l.bbox.y0 : 0,
-      conf: typeof l.confidence === 'number' ? l.confidence : 60,
-      words: (l.words || []).map(w => ({ text: w.text, h: w.bbox ? (w.bbox.y1 - w.bbox.y0) : 10 }))
-    })).filter(l => l.text);
-    if (!lines.length && data.text) {
-      lines = data.text.split('\n').map((s, i) => ({ text: cleanText(s), h: 10, y: i * 12, conf: 60, words: [] })).filter(l => l.text);
-    }
-    const maxY = Math.max(1, ...lines.map(l => l.y + l.h));
-
-    // --- preço ---
-    const cands = [];
-    lines.forEach(l => {
-      // "O" lido no meio de números vira 0
-      const txt = l.text.replace(/(\d)[Oo]/g, '$10').replace(/[Oo](\d)/g, '0$1');
-      const perUnit = PER_UNIT_RE.test(l.text);
-      const push = (intRaw, cents, idx, bonus) => {
-        const intPart = intRaw.replace(/\./g, '');
-        const val = parseFloat(`${intPart}.${cents}`);
-        if (!(val > 0) || val > 99999) return;
-        if (idx > 0 && /\d/.test(txt.charAt(idx - 1))) return; // parte de um número maior (código)
-        const before = txt.slice(Math.max(0, idx - 6), idx);
-        let score = (wordHeight(l.words, intPart) || l.h) * bonus;
-        if (/r\s?\$\s*$/i.test(before) || /^r\s?\$/i.test(txt.slice(idx, idx + 3))) score *= 1.15;
-        if (perUnit) score *= 0.55;
-        cands.push({ val: round2(val), score, line: l, perUnit });
-      };
-      let m;
-      const re = /(?:R\s?\$\s*)?(\d{1,3}(?:\.\d{3})+|\d{1,5})\s*[,.]\s*(\d{2})(?!\d)/g;
-      while ((m = re.exec(txt))) push(m[1], m[2], m.index, 1);
-      // Centavos separados (ex.: "R$ 12 99" com os centavos pequenos ao lado)
-      const re2 = /R\s?\$\s*(\d{1,4})\s+(\d{2})(?!\d)/gi;
-      while ((m = re2.exec(txt))) push(m[1], m[2], m.index, 1.05);
-    });
-    cands.sort((a, b) => b.score - a.score);
-    const best = cands[0] || null;
-    const allText = lines.map(l => l.text).join(' ');
-    let unit = 'un';
-    if (best && (/\b(kg|quilo|kilo)\b/i.test(best.line.text) || best.perUnit && /kg|quilo/i.test(best.line.text))) unit = 'kg';
-    else if (!best && /\b(kg|quilo)\b/i.test(allText)) unit = 'kg';
-
-    // --- descrição ---
-    const letterCount = (s) => (s.match(/[A-Za-zÀ-ÿ]/g) || []).length;
-    // Linha de preço: a do preço escolhido, ou qualquer uma com "R$" / valor com centavos e poucas letras
-    const isPriceLine = (l) => (best && l === best.line && letterCount(l.text) < 8) ||
-      ((/r\s?\$/i.test(l.text) || /\d{1,4}\s*[,.]\s*\d{2}/.test(l.text.replace(/(\d)[Oo]/g, '$10'))) && letterCount(l.text) < 8);
-    const medianH = (() => { const hs = lines.map(l => l.h).sort((a, b) => a - b); return hs[Math.floor(hs.length / 2)] || 10; })();
-    const descLines = lines.filter(l => {
-      if (isPriceLine(l)) return false;
-      const letters = letterCount(l.text);
-      const compact = l.text.replace(/\s/g, '').length || 1;
-      return letters >= 3 && letters / compact >= 0.55;
-    }).map(l => {
-      const letters = letterCount(l.text);
-      let score = Math.min(letters, 40) * (0.6 + l.conf / 250);
-      score *= Math.sqrt(Math.max(0.5, l.h / medianH)); // nome do produto costuma ter letra maior
-      score *= 1 + (1 - l.y / maxY) * 0.5; // e ficar no alto da etiqueta
-      if (STOP_RE.test(l.text)) score *= 0.3;
-      if (/\d{1,4}\s*[,.]\s*\d{2}/.test(l.text)) score *= 0.4;
-      return { l, score };
-    }).sort((a, b) => b.score - a.score);
-
-    let desc = '';
-    if (descLines.length) {
-      const top = descLines[0].l;
-      desc = top.text;
-      // Junta a linha logo abaixo quando ela completa o nome (ex.: marca + gramatura)
-      const next = lines
-        .filter(l => l.y > top.y && l.y - (top.y + top.h) < top.h * 1.2 && !STOP_RE.test(l.text) && !isPriceLine(l) && !/r\s?\$/i.test(l.text) && letterCount(l.text) >= 3)
-        .sort((a, b) => a.y - b.y)[0];
-      if (next && (desc + ' ' + next.text).length <= 50 && /[A-Za-zÀ-ÿ0-9]/.test(next.text)) desc += ' ' + next.text;
-      desc = tidyDesc(desc);
-    }
-    if (desc.length < 3) desc = '';
-
-    return { desc, price: best ? best.val : null, unit, raw: data.text || '' };
   }
 
   // ---------- conferência (painel sobre a câmera) ----------
@@ -904,24 +837,62 @@
     const img = $id('scanner-thumb');
     if (thumb) { img.src = thumb; img.classList.remove('hidden'); } else img.classList.add('hidden');
     $id('scanner-ocr-note').textContent = note || '';
-    // Produto já conhecido: completa com o histórico
+    // Produto já conhecido: completa só a DESCRIÇÃO/unidade; nunca inventa preço quando a IA
+    // achou mais de um (o usuário escolhe) ou nenhum (o usuário digita)
     const h = r.desc ? historyMatch(r.desc) : null;
     setFormValues('sc', {
       desc: r.desc || '',
-      unitPrice: r.price != null ? r.price : (h ? h.price : ''),
-      qty: 1,
+      unitPrice: r.price != null ? r.price : '',
+      qty: r.minQty || 1,
       unit: r.unit || (h && h.unit) || 'un'
     });
+    renderPriceOptions(r.options || null);
     sheet.classList.remove('hidden');
     document.querySelector('#modal-scanner .scanner').classList.add('sheet-open');
-    // Foco no primeiro campo que falta
+    // Foco no primeiro campo que falta (com opções, o usuário escolhe tocando)
     setTimeout(() => {
-      if (!r.desc && !r.price) $id('sc-desc').focus();
-      else if (!r.price) $id('sc-price').focus();
+      if (r.options) return;
+      if (!r.desc && r.price == null) $id('sc-desc').focus();
+      else if (r.price == null) $id('sc-price').focus();
     }, 250);
   }
 
+  // Lista de preços encontrados para o mesmo produto: o usuário precisa escolher um
+  function renderPriceOptions(options) {
+    let box = $id('scanner-price-options');
+    if (!box) {
+      box = document.createElement('div');
+      box.id = 'scanner-price-options';
+      box.className = 'price-options';
+      const form = $id('scanner-form');
+      form.parentNode.insertBefore(box, form);
+      box.addEventListener('click', (e) => {
+        const b = e.target.closest('[data-price]');
+        if (!b) return;
+        click();
+        box.querySelectorAll('[data-price]').forEach(x => x.classList.toggle('active', x === b));
+        $id('sc-price').value = b.dataset.price;
+        setUnit('sc', b.dataset.unit || 'un');
+        const minQty = Number(b.dataset.min || 0);
+        const qty = $id('sc-qty');
+        if (minQty > 1 && (parseFloat(qty.value) || 0) < minQty) qty.value = String(minQty);
+        $id('sc-error').classList.add('hidden');
+        updateSubtotal('sc');
+      });
+    }
+    box.dataset.required = options ? '1' : '';
+    if (!options) { box.innerHTML = ''; box.classList.add('hidden'); return; }
+    box.innerHTML = `<div class="price-options-title">${esc(t('shop_ai_choose_title'))}</div>` +
+      options.map(o => `
+        <button type="button" class="price-option" data-price="${o.value}" data-unit="${o.unit}" data-min="${o.minQty || ''}">
+          <strong>${money(o.value)}${o.unit === 'kg' ? ' /kg' : ''}</strong>
+          <span>${esc(o.label)}${o.minQty ? ` · ${esc(t('shop_kind_min', { n: o.minQty }))}` : ''}</span>
+        </button>`).join('');
+    box.classList.remove('hidden');
+  }
+
   function hideSheet() {
+    if ($id('scanner-price-options')) renderPriceOptions(null);
     $id('scanner-sheet')?.classList.add('hidden');
     document.querySelector('#modal-scanner .scanner')?.classList.remove('sheet-open');
     if (document.activeElement && document.activeElement.blur) document.activeElement.blur();
@@ -929,6 +900,13 @@
 
   function onScannerFormSubmit(e) {
     e.preventDefault();
+    const box = $id('scanner-price-options');
+    if (box && box.dataset.required === '1' && !box.querySelector('.active') && !$id('sc-price').value) {
+      const err = $id('sc-error');
+      err.textContent = t('shop_err_choose_price');
+      err.classList.remove('hidden');
+      return;
+    }
     const v = validate('sc');
     if (!v) return;
     click();
@@ -939,6 +917,12 @@
   function closeScanner() {
     closeModal('modal-scanner');
     open('modal-cart');
+  }
+
+  function handleScannerBack() {
+    if (!scannerHistoryEntry) return;
+    scannerHistoryEntry = false;
+    if (!$id('modal-scanner').classList.contains('hidden')) closeScanner();
   }
 
   // ============================================================
@@ -993,8 +977,19 @@
 
     // Fechou o scanner (por qualquer caminho): desliga a câmera
     new MutationObserver(() => {
-      if ($id('modal-scanner').classList.contains('hidden')) { stopCamera(); hideSheet(); }
+      if ($id('modal-scanner').classList.contains('hidden')) {
+        stopCamera();
+        hideSheet();
+        // Remove da pilha o estado adicionado ao abrir o scanner pelo botão X.
+        if (scannerHistoryEntry) {
+          scannerHistoryEntry = false;
+          history.back();
+        }
+      }
     }).observe($id('modal-scanner'), { attributes: true, attributeFilter: ['class'] });
+
+    // O botão Voltar do Android/WebView gera popstate para o estado do scanner.
+    window.addEventListener('popstate', handleScannerBack);
 
     // Câmera pausa quando o app vai para segundo plano
     document.addEventListener('visibilitychange', () => {
