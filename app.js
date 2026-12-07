@@ -4245,7 +4245,8 @@ function renderFinanceList(list) {
       if (e.target.closest('button')) return;
       play('click');
       closeModal('modal-finances');
-      window.openTransactionForm(null, t);
+      const occurrenceDate = t.occurrenceDate || t.date;
+      window.openTransactionForm(new Date(occurrenceDate + 'T12:00:00'), t);
     };
     container.appendChild(div);
   });
