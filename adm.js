@@ -173,6 +173,9 @@ function openUserModal(userId) {
     const user = allUsers[userId];
     if (!user) return;
 
+    const modalBody = document.querySelector('#user-modal .modal-body');
+    if (modalBody) modalBody.scrollTop = 0;
+
     document.getElementById('modal-user-avatar').textContent = (user.displayName || user.email || '?').charAt(0).toUpperCase();
     document.getElementById('modal-user-name-input').value = user.displayName || '';
     document.getElementById('modal-user-email').textContent = user.email || 'Sem Email';

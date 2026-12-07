@@ -1600,6 +1600,7 @@
   <!-- i18n module (must load before app.js) -->
   <script src="i18n.js"></script>
   <script src="app.js"></script>
+  <script src="shopping.js"></script>
 
   <!-- FINANCE MODAL -->
   <div id="modal-finances" class="modal-overlay hidden">
@@ -1730,6 +1731,166 @@
     </div>
   </div>
 
+  <!-- ===== LISTA DE COMPRAS: CARRINHO ===== -->
+  <div id="modal-cart" class="modal-overlay hidden">
+    <div class="modal-sheet">
+      <div class="modal-handle"></div>
+      <div class="modal-header">
+        <div class="modal-title cart-title">
+          <span class="material-symbols-outlined">shopping_cart</span>
+          <span data-i18n="shop_title">Lista de Compras</span>
+        </div>
+        <button type="button" id="btn-close-cart" class="btn btn-ghost btn-icon-sm modal-close">
+          <span class="material-symbols-outlined">close</span>
+        </button>
+      </div>
+      <div class="modal-body cart-body">
+        <div class="cart-summary">
+          <div class="cart-summary-main">
+            <span class="cart-summary-label" data-i18n="shop_total">Total</span>
+            <span id="cart-total" class="cart-summary-total">R$ 0,00</span>
+            <span id="cart-count" class="cart-summary-count"></span>
+          </div>
+          <button type="button" id="btn-cart-budget" class="cart-budget-btn">
+            <span class="material-symbols-outlined">savings</span>
+            <span id="cart-budget-text" data-i18n="shop_budget_set">Definir orçamento</span>
+          </button>
+          <div id="cart-budget-bar" class="cart-budget-bar hidden"><span id="cart-budget-fill"></span></div>
+        </div>
+        <div id="cart-list" class="cart-list"></div>
+      </div>
+      <div class="cart-footer">
+        <div class="cart-footer-row">
+          <button type="button" id="btn-cart-scan" class="btn btn-primary cart-btn-scan">
+            <span class="material-symbols-outlined">document_scanner</span>
+            <span data-i18n="shop_scan">Escanear produto</span>
+          </button>
+          <button type="button" id="btn-cart-manual" class="btn btn-outline cart-btn-manual" aria-label="Adicionar manualmente">
+            <span class="material-symbols-outlined">edit_note</span>
+            <span class="cart-btn-manual-text" data-i18n="shop_manual">Digitar</span>
+          </button>
+        </div>
+        <div class="cart-footer-row">
+          <button type="button" id="btn-cart-clear" class="btn btn-ghost cart-btn-clear">
+            <span class="material-symbols-outlined">remove_shopping_cart</span>
+            <span data-i18n="shop_clear">Esvaziar</span>
+          </button>
+          <button type="button" id="btn-cart-finish" class="btn cart-btn-finish">
+            <span class="material-symbols-outlined">task_alt</span>
+            <span data-i18n="shop_finish">Finalizar compra</span>
+          </button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ===== LISTA DE COMPRAS: ADICIONAR / EDITAR PRODUTO ===== -->
+  <div id="modal-cart-item" class="modal-overlay hidden">
+    <div class="modal-sheet modal-sheet-auto">
+      <div class="modal-handle"></div>
+      <div class="modal-header">
+        <div class="modal-title" id="cart-item-title" data-i18n="shop_add_item">Adicionar produto</div>
+        <button type="button" id="btn-close-cart-item" class="btn btn-ghost btn-icon-sm modal-close">
+          <span class="material-symbols-outlined">close</span>
+        </button>
+      </div>
+      <form id="cart-item-form" class="modal-body shop-form" novalidate data-prefix="ci"></form>
+    </div>
+  </div>
+
+  <!-- ===== LISTA DE COMPRAS: FINALIZAR ===== -->
+  <div id="modal-cart-finish" class="modal-overlay hidden">
+    <div class="modal-sheet modal-sheet-auto">
+      <div class="modal-handle"></div>
+      <div class="modal-header">
+        <div class="modal-title" data-i18n="shop_finish">Finalizar compra</div>
+        <button type="button" id="btn-close-cart-finish" class="btn btn-ghost btn-icon-sm modal-close">
+          <span class="material-symbols-outlined">close</span>
+        </button>
+      </div>
+      <form id="cart-finish-form" class="modal-body shop-form" novalidate>
+        <div class="cart-finish-total">
+          <span data-i18n="shop_finish_total">Total da compra</span>
+          <strong id="cart-finish-amount">R$ 0,00</strong>
+          <small id="cart-finish-items"></small>
+        </div>
+        <div class="field-group">
+          <label class="field-label" for="cart-finish-store" data-i18n="shop_store_label">Loja (opcional)</label>
+          <input type="text" id="cart-finish-store" class="field-input" maxlength="40" autocomplete="off" />
+        </div>
+        <p class="shop-hint" data-i18n="shop_finish_hint">A compra será lançada como uma despesa de hoje, com a lista de produtos guardada nela.</p>
+        <button type="submit" class="btn cart-btn-finish shop-submit">
+          <span class="material-symbols-outlined">task_alt</span>
+          <span data-i18n="shop_finish_confirm">Lançar despesa</span>
+        </button>
+      </form>
+    </div>
+  </div>
+
+  <!-- ===== LISTA DE COMPRAS: SCANNER (câmera + OCR) ===== -->
+  <div id="modal-scanner" class="modal-overlay hidden">
+    <div class="scanner">
+      <div class="scanner-top">
+        <button type="button" id="btn-scanner-close" class="scanner-icon-btn" aria-label="Fechar">
+          <span class="material-symbols-outlined">close</span>
+        </button>
+        <div class="scanner-title" data-i18n="shop_scan_title">Escanear etiqueta</div>
+        <button type="button" id="btn-scanner-cart" class="scanner-cart-chip">
+          <span class="material-symbols-outlined">shopping_cart</span>
+          <span id="scanner-cart-count">0</span>
+          <span id="scanner-cart-total">R$ 0,00</span>
+        </button>
+      </div>
+
+      <div class="scanner-stage" id="scanner-stage">
+        <video id="scanner-video" playsinline muted autoplay></video>
+        <div class="scanner-frame" id="scanner-frame"><span></span></div>
+        <div class="scanner-hint" id="scanner-hint" data-i18n="shop_scan_hint">Enquadre a etiqueta de preço</div>
+
+        <!-- Sem câmera ao vivo: plano B -->
+        <div class="scanner-fallback hidden" id="scanner-fallback">
+          <span class="material-symbols-outlined">no_photography</span>
+          <p data-i18n="shop_cam_unavailable">Câmera ao vivo indisponível neste aparelho.</p>
+          <label class="btn btn-primary scanner-photo-btn" for="scanner-file">
+            <span class="material-symbols-outlined">photo_camera</span>
+            <span data-i18n="shop_take_photo">Tirar foto da etiqueta</span>
+          </label>
+        </div>
+
+        <!-- Lendo -->
+        <div class="scanner-busy hidden" id="scanner-busy">
+          <div class="scanner-spinner"></div>
+          <span id="scanner-busy-text" data-i18n="shop_reading">Lendo etiqueta…</span>
+        </div>
+      </div>
+
+      <div class="scanner-bottom">
+        <label class="scanner-side-btn" for="scanner-file">
+          <span class="material-symbols-outlined">add_photo_alternate</span>
+          <span data-i18n="shop_photo">Foto</span>
+        </label>
+        <input type="file" id="scanner-file" accept="image/*" capture="environment" hidden />
+        <button type="button" id="btn-scanner-shoot" class="scanner-shutter" aria-label="Capturar"><span></span></button>
+        <button type="button" id="btn-scanner-manual" class="scanner-side-btn">
+          <span class="material-symbols-outlined">keyboard</span>
+          <span data-i18n="shop_manual">Digitar</span>
+        </button>
+      </div>
+
+      <!-- Conferência do produto lido -->
+      <div class="scanner-sheet hidden" id="scanner-sheet">
+        <div class="scanner-sheet-head">
+          <img id="scanner-thumb" alt="" />
+          <div>
+            <strong data-i18n="shop_check_title">Confira o produto</strong>
+            <small id="scanner-ocr-note"></small>
+          </div>
+        </div>
+        <form id="scanner-form" class="shop-form" novalidate data-prefix="sc"></form>
+      </div>
+    </div>
+  </div>
+
   <!-- SETTINGS MODAL -->
   <div id="modal-settings" class="modal-overlay hidden">
     <div class="modal-sheet modal-sheet-auto">
@@ -1836,6 +1997,12 @@
 
           <div id="transaction-form-status" class="hidden"
             style="font-size: 0.8rem; color: #dc2626; margin-bottom: 8px; text-align: center;"></div>
+          <!-- Produtos da compra (despesas criadas pela Lista de Compras) -->
+          <details id="trans-purchase-items" class="purchase-items hidden">
+            <summary><span class="material-symbols-outlined">receipt_long</span><span id="trans-purchase-items-title"></span></summary>
+            <div id="trans-purchase-items-list" class="purchase-items-list"></div>
+          </details>
+
           <div class="form-actions" style="margin-top: 20px;">
             <button type="button" id="btn-delete-transaction" class="btn btn-danger hidden">
               <span class="material-symbols-outlined" style="font-size: 18px; margin-right: 6px;">delete</span>
@@ -2103,9 +2270,14 @@
         <span class="quick-fab-label" data-i18n="quick_expense">Despesa Rápida</span>
         <span class="quick-fab-mini"><span class="material-symbols-outlined">trending_down</span></span>
       </button>
+      <button type="button" class="quick-fab-action cart" data-quick="cart">
+        <span class="quick-fab-label" data-i18n="shop_title">Lista de Compras</span>
+        <span class="quick-fab-mini"><span class="material-symbols-outlined">shopping_cart</span></span>
+      </button>
     </div>
     <button type="button" id="btn-quick-fab" class="quick-fab-main" aria-expanded="false" aria-label="+">
       <span class="material-symbols-outlined">add</span>
+      <span id="quick-fab-cart-badge" class="quick-fab-badge hidden">0</span>
     </button>
   </div>
 

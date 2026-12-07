@@ -229,6 +229,76 @@
             padding: 24px;
         }
 
+        #user-modal .modal-sheet {
+            height: 92vh !important;
+            height: 92dvh !important;
+            min-height: 0 !important;
+            max-height: 92vh !important;
+            max-height: 92dvh !important;
+        }
+
+        #user-modal .modal-header {
+            cursor: default;
+            touch-action: auto;
+        }
+
+        #user-modal .modal-body {
+            min-height: 0;
+            padding: 20px 24px 28px;
+            overscroll-behavior: contain;
+        }
+
+        .user-modal-actions {
+            display: grid;
+            grid-template-columns: repeat(2, minmax(0, 1fr));
+            gap: 12px;
+            margin-bottom: 24px;
+        }
+
+        .user-modal-actions .btn {
+            min-width: 0;
+            justify-content: center;
+            white-space: normal;
+        }
+
+        #user-modal .data-row {
+            display: grid;
+            grid-template-columns: minmax(0, 1fr) minmax(0, 1.15fr);
+            align-items: start;
+            gap: 12px;
+        }
+
+        #user-modal .data-value {
+            min-width: 0;
+            text-align: right;
+            overflow-wrap: anywhere;
+        }
+
+        #user-modal .modal-section-title {
+            margin-top: 20px;
+        }
+
+        @media (max-width: 520px) {
+            #user-modal .modal-body {
+                padding: 16px 18px 24px;
+            }
+
+            .user-modal-actions {
+                grid-template-columns: 1fr;
+                gap: 8px;
+            }
+
+            #user-modal .data-row {
+                grid-template-columns: minmax(0, 0.9fr) minmax(0, 1.1fr);
+                gap: 8px;
+            }
+
+            #user-modal .data-label,
+            #user-modal .data-value {
+                font-size: 0.78rem;
+            }
+        }
+
         .modal-section-title {
             font-size: 0.7rem;
             
@@ -449,7 +519,7 @@
             </div>
 
             <div class="modal-body modal-scroll">
-                <div style="display: flex; gap: 10px; margin-bottom: 20px;">
+                <div class="user-modal-actions">
                     <button class="btn btn-primary flex-1" onclick="saveUserInfo()">
                         <span class="material-symbols-outlined">save</span>
                         Salvar Alterações

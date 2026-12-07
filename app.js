@@ -687,6 +687,7 @@ function initApp() {
     if (typeof window.showAgentFab === 'function') window.showAgentFab();
     initQuickTransactions();
     updateQuickFabVisibility();
+    if (window.Shopping) window.Shopping.start();
 
     if (typeof i18n !== 'undefined') i18n.applyToDOM();
     updateSoundIcon();
@@ -848,6 +849,7 @@ window.logout = async function (silent = false) {
     hide('app-screen');
     hide('verification-screen');
     if (typeof window.hideAgentFab === 'function') window.hideAgentFab();
+    if (window.Shopping) window.Shopping.stop();
     updateQuickFabVisibility();
     hideLoading();
   } else {
@@ -1312,7 +1314,7 @@ function toggleSideMenu(open) {
 
 window.closeAnyModal = () => {
   toggleSideMenu(false);
-  ['modal-day', 'modal-event', 'modal-search', 'modal-scale', 'modal-logout', 'modal-onboarding-sound', 'modal-bible', 'modal-lang', 'modal-finances', 'modal-transaction', 'modal-confirm', 'modal-recurrence-choice', 'modal-quick-trans'].forEach(closeModal);
+  ['modal-day', 'modal-event', 'modal-search', 'modal-scale', 'modal-logout', 'modal-onboarding-sound', 'modal-bible', 'modal-lang', 'modal-finances', 'modal-transaction', 'modal-confirm', 'modal-recurrence-choice', 'modal-quick-trans', 'modal-cart', 'modal-cart-item', 'modal-cart-finish', 'modal-scanner'].forEach(closeModal);
 };
 
 window.showRecurrenceChoiceModal = function (onOnlyThis, onAll, hideOnlyThis = false) {
@@ -3393,6 +3395,11 @@ document.addEventListener('DOMContentLoaded', () => {
         fifthBizDay: transFifthBiz,
         createdAt: original && original.createdAt ? original.createdAt : new Date().toISOString()
       };
+      // Compras da Lista de Compras: mantém os produtos guardados na despesa
+      if (original && original.items) {
+        saveDataLocal.items = original.items;
+        if (original.source) saveDataLocal.source = original.source;
+      }
       const isRecurring = original && original.recurrence && original.recurrence !== 'none';
       let shouldAsk = isRecurring;
       let hideOnlyThis = false;
@@ -4110,7 +4117,17 @@ function initQuickTransactions() {
     setQuickFab(!$('quick-fab').classList.contains('open'));
   };
   document.querySelectorAll('#quick-fab [data-quick]').forEach(b => {
-    b.onclick = (e) => { e.stopPropagation(); openQuickTransaction(b.dataset.quick); };
+    b.onclick = (e) => {
+      e.stopPropagation();
+      if (b.dataset.quick === 'cart') {
+        // Lista de Compras (shopping.js)
+        play('click');
+        setQuickFab(false);
+        if (window.Shopping) window.Shopping.openCart();
+        return;
+      }
+      openQuickTransaction(b.dataset.quick);
+    };
   });
   // Toque fora do FAB fecha as opções
   document.addEventListener('pointerdown', (e) => {
@@ -4355,6 +4372,7 @@ window.openTransactionForm = function (d = null, trans = null) {
     updateFifthBizUI('trans', false);
   }
 
+  if (window.Shopping && window.Shopping.renderPurchaseItems) window.Shopping.renderPurchaseItems(trans);
   openModal('modal-transaction');
 };
 
