@@ -2966,3 +2966,22 @@ h1, h2, h3, h4,
 .purchase-item .pi-desc { font-size: .85rem; font-weight: 600; color: var(--vg-text-primary); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .purchase-item .pi-meta { grid-column: 1; font-size: .74rem; color: var(--vg-text-muted); }
 .purchase-item strong { grid-column: 2; grid-row: 1 / span 2; align-self: center; font-size: .88rem; font-variant-numeric: tabular-nums; }
+
+/* Scanner sem câmera ao vivo: motivo + "Tentar de novo" */
+.scanner-fallback-reason {
+  max-width: 320px;
+  font-size: .8rem;
+  line-height: 1.4;
+  color: #FCA5A5;
+}
+.scanner-fallback-reason:empty { display: none; }
+.scanner-retry-btn {
+  height: 40px;
+  gap: 6px;
+  color: #fff !important;
+  border: 1px solid rgba(255, 255, 255, .3) !important;
+  border-radius: var(--vg-r-pill);
+  background: transparent !important;
+}
+.scanner-retry-btn span:not(.material-symbols-outlined) { font-size: .85rem !important; font-weight: 600; }
+.scanner-retry-btn .material-symbols-outlined { font-size: 18px !important; }

@@ -606,23 +606,48 @@
     await startCamera();
   }
 
-  function showFallback(on) {
+  // reason: chave i18n com o motivo (mostrado ao usuário)
+  function showFallback(on, reason) {
     const sc = document.querySelector('#modal-scanner .scanner');
     sc?.classList.toggle('no-live', on);
     $id('scanner-fallback').classList.toggle('hidden', !on);
+    const r = $id('scanner-fallback-reason');
+    if (r) r.textContent = on && reason ? t(reason) : '';
+  }
+
+  // Traduz o erro do getUserMedia num motivo compreensível
+  function cameraErrorReason(err) {
+    switch (err && err.name) {
+      case 'NotAllowedError':
+      case 'PermissionDeniedError':
+      case 'SecurityError': return 'shop_cam_err_denied';
+      case 'NotFoundError':
+      case 'DevicesNotFoundError':
+      case 'OverconstrainedError': return 'shop_cam_err_notfound';
+      case 'NotReadableError':
+      case 'TrackStartError':
+      case 'AbortError': return 'shop_cam_err_busy';
+      default: return 'shop_cam_err_generic';
+    }
   }
 
   async function startCamera() {
     stopCamera();
-    if (!window.isSecureContext || !navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
-      showFallback(true);
-      return;
-    }
+    if (!window.isSecureContext) { showFallback(true, 'shop_cam_err_https'); return; }
+    if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) { showFallback(true, 'shop_cam_err_unsupported'); return; }
     try {
-      const s = await navigator.mediaDevices.getUserMedia({
-        video: { facingMode: { ideal: 'environment' }, width: { ideal: 1920 }, height: { ideal: 1080 } },
-        audio: false
-      });
+      let s;
+      try {
+        s = await navigator.mediaDevices.getUserMedia({
+          video: { facingMode: { ideal: 'environment' }, width: { ideal: 1920 }, height: { ideal: 1080 } },
+          audio: false
+        });
+      } catch (e1) {
+        // Alguns aparelhos/WebViews recusam as preferências: tenta a câmera "simples"
+        if (e1 && (e1.name === 'OverconstrainedError' || e1.name === 'NotFoundError' || e1.name === 'NotReadableError')) {
+          s = await navigator.mediaDevices.getUserMedia({ video: true, audio: false });
+        } else throw e1;
+      }
       // O usuário pode ter fechado o scanner enquanto a permissão era pedida
       if ($id('modal-scanner').classList.contains('hidden')) { s.getTracks().forEach(tr => tr.stop()); return; }
       stream = s;
@@ -638,7 +663,7 @@
       }
     } catch (err) {
       console.warn('[Lista de compras] câmera ao vivo indisponível:', err && err.name, err && err.message);
-      showFallback(true);
+      showFallback(true, cameraErrorReason(err));
     }
   }
 
@@ -953,6 +978,7 @@
     $id('btn-scanner-close').onclick = closeScanner;
     $id('btn-scanner-cart').onclick = closeScanner;
     $id('btn-scanner-shoot').onclick = shoot;
+    $id('btn-scanner-retry').onclick = () => { click(); startCamera(); };
     $id('scanner-file').addEventListener('change', onFilePicked);
     $id('btn-scanner-manual').onclick = () => { click(); openSheet({}, null, t('shop_manual_note')); setTimeout(() => $id('sc-desc').focus(), 250); };
     $id('scanner-form').addEventListener('submit', onScannerFormSubmit);
