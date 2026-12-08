@@ -1339,6 +1339,16 @@
             <textarea id="evt-desc" class="field-input field-textarea" data-i18n="evt_desc_placeholder"
               data-i18n-attr="placeholder" placeholder="Detalhes (opcional)" rows="3"></textarea>
           </div>
+           <!-- Quinto dia útil: a data passa a ser sempre o 5º dia útil do mês -->
+          <label class="fifth-biz-toggle" for="evt-fifth-biz">
+            <input type="checkbox" id="evt-fifth-biz" />
+            <span class="fifth-biz-check material-symbols-outlined">check</span>
+            <span class="fifth-biz-text">
+              <span class="fifth-biz-title" data-i18n="fifth_biz_option">Quinto dia útil</span>
+              <span id="evt-fifth-biz-hint" class="fifth-biz-hint"></span>
+            </span>
+            <span class="material-symbols-outlined fifth-biz-icon">payments</span>
+          </label>
           <div class="field-row">
             <div class="field-group flex-1">
               <label class="field-label" data-i18n="evt_start_date_label">Data Início *</label>
@@ -1350,16 +1360,7 @@
               <input id="evt-time" class="field-input" type="text" placeholder="00:00" />
             </div>
           </div>
-          <!-- Quinto dia útil: a data passa a ser sempre o 5º dia útil do mês -->
-          <label class="fifth-biz-toggle" for="evt-fifth-biz">
-            <input type="checkbox" id="evt-fifth-biz" />
-            <span class="fifth-biz-check material-symbols-outlined">check</span>
-            <span class="fifth-biz-text">
-              <span class="fifth-biz-title" data-i18n="fifth_biz_option">Quinto dia útil</span>
-              <span id="evt-fifth-biz-hint" class="fifth-biz-hint"></span>
-            </span>
-            <span class="material-symbols-outlined fifth-biz-icon">payments</span>
-          </label>
+         
           <div id="evt-end-row" class="field-row hidden">
             <div class="field-group flex-1">
               <label class="field-label" data-i18n="evt_end_date_label">Data Fim</label>
@@ -1370,6 +1371,8 @@
               <input id="evt-end-time" class="field-input" type="text" placeholder="00:00" />
             </div>
           </div>
+
+
           <div class="field-group">
             <label class="field-label" data-i18n="evt_recurrence_label">Recorrência</label>
             <select id="evt-recurrence" class="field-input field-select">
@@ -1381,6 +1384,8 @@
               <option value="yearly" data-i18n="recurrence_yearly">Anualmente</option>
             </select>
           </div>
+
+
           <div class="field-group">
             <label class="field-label" data-i18n="evt_cat_label">Categoria</label>
             <div class="cat-grid" id="cat-grid">
