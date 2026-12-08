@@ -2497,6 +2497,27 @@ h1, h2, h3, h4,
 .cart-budget-edit .btn { flex: 0 0 auto; width: 44px; height: 44px; padding: 0; justify-content: center; }
 .cart-budget-edit .btn .material-symbols-outlined { font-size: 20px !important; }
 
+.cart-search-wrap {
+  position: relative;
+  display: flex;
+  align-items: center;
+  flex: 0 0 auto;
+  margin: 0 0 12px;
+}
+.cart-search-wrap > .material-symbols-outlined {
+  position: absolute;
+  left: 12px;
+  color: var(--vg-text-muted);
+  font-size: 20px !important;
+  pointer-events: none;
+}
+.cart-search-wrap .field-input { width: 100%; padding-left: 40px; }
+.cart-search-empty {
+  padding: 20px 12px;
+  color: var(--vg-text-muted);
+  text-align: center;
+  font-size: .88rem;
+}
 .cart-list { display: flex; flex-direction: column; gap: 8px; }
 .cart-item {
   display: flex;
@@ -3306,3 +3327,8 @@ h1, h2, h3, h4,
 .purchase-items-check.hidden { display: none !important; }
 .purchase-items-check span:not(.material-symbols-outlined) { font-size: .9rem !important; font-weight: 600; }
 .purchase-items-check .material-symbols-outlined { font-size: 18px !important; }
+
+/* Carrinho: o fundo do modal (.modal-overlay) já reserva a área da barra de navegação
+   do Android (--modal-safe-bottom). Somar a mesma margem no rodapé criava uma faixa
+   branca abaixo dos botões em aparelhos com barra de gestos/botões. */
+#modal-cart .cart-footer { padding-bottom: 12px; }

@@ -55,6 +55,7 @@
   let scannerSheetHistoryEntry = false;
   let scannerKeyboardPinned = false;
   let scannerKeyboardBaselineHeight = 0;
+  let cartSearchQuery = '';
   let cartHistoryEntry = false;
   let cartCloseConfirmationActive = false;
   let skipNextShoppingPop = false;
@@ -222,6 +223,17 @@
     if (!list) return;
     const isEditingPurchase = !!purchaseEditSession;
     const items = itemsArr();
+    const searchWrap = $id('cart-search-wrap');
+    const searchInput = $id('cart-search');
+    if (searchWrap) searchWrap.classList.toggle('hidden', items.length === 0);
+    if (searchInput) {
+      searchInput.placeholder = t('shop_search_ph');
+      searchInput.setAttribute('aria-label', t('shop_search_ph'));
+    }
+    if (!items.length) {
+      cartSearchQuery = '';
+      if (searchInput) searchInput.value = '';
+    }
     const total = cartTotal();
     const title = $id('modal-cart')?.querySelector('.cart-title [data-i18n]');
     if (title) {
@@ -279,7 +291,16 @@
       return;
     }
 
-    list.innerHTML = items.map(it => {
+    const normalizedQuery = cartSearchQuery.trim().normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLocaleLowerCase();
+    const visibleItems = normalizedQuery
+      ? items.filter(it => String(it.desc || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLocaleLowerCase().includes(normalizedQuery))
+      : items;
+    if (!visibleItems.length) {
+      list.innerHTML = `<div class="cart-search-empty">${esc(t('shop_search_empty'))}</div>`;
+      return;
+    }
+
+    list.innerHTML = visibleItems.map(it => {
       const unit = it.unit || 'un';
       return `
       <div class="cart-item" data-id="${esc(it.id)}">
@@ -501,7 +522,6 @@
 
   function confirmCloseCart() {
     cartCloseConfirmationActive = true;
-    $id('modal-confirm')?.classList.add('cart-close-confirm');
     const editingPurchase = purchaseEditSession;
     const titleKey = editingPurchase ? 'shop_discard_purchase_edit_title' : 'shop_close_cart_title';
     const descKey = editingPurchase ? 'shop_discard_purchase_edit_desc' : 'shop_close_cart_desc';
@@ -518,6 +538,9 @@
         if (typeof window.openTransactionForm === 'function') window.openTransactionForm(null, transaction);
       }
     }, { cancel: cancelAction, confirm: confirmAction });
+    // Só depois de abrir: abrir o modal fecha os outros e o closeModal tira esta classe
+    // (botões um abaixo do outro no celular)
+    $id('modal-confirm')?.classList.add('cart-close-confirm');
     cartConfirmationHistoryEntry = pushShoppingHistory('cart-confirm');
 
     const cancel = $id('btn-cancel-confirm');
@@ -1240,7 +1263,7 @@
       if (!merged.lines.length) {
         K.error = t(parts.every(p => p.notReceipt) ? 'shop_check_not_receipt' : 'shop_check_nothing');
       } else {
-        K.result = { lines: merged.lines.map((l, n) => ({ ...l, n })), total: merged.total, unreadable: merged.unreadable, failed };
+        K.result = { lines: merged.lines.map((l, n) => ({ ...l, n })), total: merged.total, unreadable: merged.unreadable, failed, truncated: merged.truncated };
         K.ignored = new Set();
       }
     } catch (err) {
@@ -1300,7 +1323,8 @@
     return {
       lines: merged.map(({ key, ...l }) => l),
       total: total != null ? +total : null,
-      unreadable: Math.max(0, ...parts.map(p => +p.unreadable || 0))
+      unreadable: Math.max(0, ...parts.map(p => +p.unreadable || 0)),
+      truncated: parts.filter(p => p.truncated).length
     };
   }
 
@@ -1529,6 +1553,7 @@
     const listTotal = cartTotal();
     const readSum = round2(R.lines.reduce((s, l) => s + (+l.total || 0) - (+l.discount || 0), 0));
     const notes = [];
+    if (R.truncated > 0) notes.push(t('shop_check_truncated'));
     if (R.failed > 0) notes.push(t(R.failed === 1 ? 'shop_check_photo_failed_one' : 'shop_check_photo_failed_many', { n: R.failed }));
     if (R.unreadable > 0) notes.push(t(R.unreadable === 1 ? 'shop_check_unreadable_one' : 'shop_check_unreadable_many', { n: R.unreadable }));
     if (R.total != null && Math.abs(readSum - R.total) > 0.05) notes.push(t('shop_check_sum_warn', { sum: money(readSum) }));
@@ -1690,6 +1715,10 @@
     // Carrinho
     $id('btn-close-cart').onclick = closeCart;
     $id('cart-list').addEventListener('click', onCartListClick);
+    $id('cart-search')?.addEventListener('input', (event) => {
+      cartSearchQuery = event.target.value;
+      renderCart();
+    });
     $id('btn-cart-scan').onclick = () => { click(); openScanner(); };
     $id('btn-cart-manual').onclick = () => { click(); openItemModal(null); };
     $id('btn-cart-clear').onclick = () => { if (cartCount()) confirmClear(); };
