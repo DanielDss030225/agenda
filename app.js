@@ -688,6 +688,7 @@ function initApp() {
     initQuickTransactions();
     updateQuickFabVisibility();
     if (window.Shopping) window.Shopping.start();
+    if (window.Rewards) window.Rewards.start();
 
     if (typeof i18n !== 'undefined') i18n.applyToDOM();
     updateSoundIcon();
@@ -802,6 +803,8 @@ document.getElementById('login-form').onsubmit = async (e) => {
 
     showLoading('loading_connecting');
     try {
+      // Código de convite digitado: aplicado pelo servidor logo após o primeiro login
+      if (window.Rewards) window.Rewards.rememberRegisterCode();
       const result = await firebase.auth().createUserWithEmailAndPassword(email, pass);
       // Update the auth profile first
       await result.user.updateProfile({ displayName: name });
@@ -850,6 +853,7 @@ window.logout = async function (silent = false) {
     hide('verification-screen');
     if (typeof window.hideAgentFab === 'function') window.hideAgentFab();
     if (window.Shopping) window.Shopping.stop();
+    if (window.Rewards) window.Rewards.stop();
     updateQuickFabVisibility();
     hideLoading();
   } else {
@@ -1328,7 +1332,7 @@ function toggleSideMenu(open) {
 
 window.closeAnyModal = () => {
   toggleSideMenu(false);
-  ['modal-day', 'modal-event', 'modal-search', 'modal-scale', 'modal-logout', 'modal-onboarding-sound', 'modal-bible', 'modal-lang', 'modal-finances', 'modal-transaction', 'modal-confirm', 'modal-recurrence-choice', 'modal-quick-trans', 'modal-cart', 'modal-cart-item', 'modal-cart-finish', 'modal-cart-check', 'modal-scanner'].forEach(closeModal);
+  ['modal-day', 'modal-event', 'modal-search', 'modal-scale', 'modal-logout', 'modal-onboarding-sound', 'modal-bible', 'modal-lang', 'modal-finances', 'modal-transaction', 'modal-confirm', 'modal-recurrence-choice', 'modal-quick-trans', 'modal-cart', 'modal-cart-item', 'modal-cart-finish', 'modal-cart-check', 'modal-scanner', 'modal-profile', 'modal-withdraw'].forEach(closeModal);
 };
 
 window.showRecurrenceChoiceModal = function (onOnlyThis, onAll, hideOnlyThis = false) {

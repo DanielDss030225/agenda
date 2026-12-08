@@ -492,6 +492,46 @@
                 grid-template-columns: 1fr;
             }
         }
+    
+        /* ===== Saques Pix ===== */
+        .wd-header-btn { background: #059669 !important; color: #fff !important; border: none; }
+        .wd-section { margin: 8px 0 28px; padding: 18px; border: 1px solid var(--vg-border, #E2E8F0); border-radius: 16px; background: #fff; }
+        .wd-section-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; flex-wrap: wrap; margin-bottom: 12px; }
+        .wd-section-title { font-size: 1.1rem; font-weight: 800; }
+        .wd-section-head p { margin: 4px 0 0; font-size: .85rem; color: var(--text3, #64748B); }
+        .wd-tabs { display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 14px; }
+        .wd-tabs button { appearance: none; padding: 8px 14px; border-radius: 20px; border: 1px solid #E2E8F0; background: #F8FAFC; font-weight: 700; font-size: .85rem; cursor: pointer; }
+        .wd-tabs button.active { background: #7C3AED; border-color: #7C3AED; color: #fff; }
+        .wd-tab-count { font-weight: 600; opacity: .8; margin-left: 4px; }
+        .wd-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(320px, 1fr)); gap: 12px; }
+        .wd-empty { color: #64748B; font-size: .9rem; margin: 6px 0; }
+        .wd-error { color: #DC2626; }
+        .wd-card { display: flex; flex-direction: column; gap: 10px; padding: 14px; border: 1px solid #E2E8F0; border-left: 4px solid #D97706; border-radius: 14px; background: #fff; }
+        .wd-card.wd-approved { border-left-color: #059669; }
+        .wd-card.wd-rejected { border-left-color: #DC2626; }
+        .wd-card.wd-busy { opacity: .5; pointer-events: none; }
+        .wd-card header { display: flex; justify-content: space-between; gap: 10px; align-items: flex-start; }
+        .wd-card header div { display: flex; flex-direction: column; min-width: 0; }
+        .wd-card header small { color: #64748B; font-size: .78rem; overflow-wrap: anywhere; }
+        .wd-amount { font-size: 1.3rem; font-weight: 800; color: #059669; white-space: nowrap; }
+        .wd-pix { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; padding: 8px 10px; border-radius: 10px; background: #F5F3FF; }
+        .wd-pix-type { font-size: .72rem; font-weight: 800; color: #7C3AED; text-transform: uppercase; }
+        .wd-pix code { flex: 1 1 160px; font-size: .92rem; font-weight: 700; overflow-wrap: anywhere; }
+        .wd-copy { height: 32px; padding: 0 10px; font-size: .78rem !important; gap: 4px; }
+        .wd-copy .material-symbols-outlined { font-size: 16px; }
+        .wd-facts { display: flex; flex-direction: column; gap: 2px; font-size: .8rem; color: #475569; }
+        .wd-note-label { font-size: .78rem; font-weight: 700; color: #475569; }
+        .wd-note { width: 100%; box-sizing: border-box; padding: 8px 10px; border: 1px solid #CBD5E1; border-radius: 10px; font-family: inherit; font-size: .88rem; resize: vertical; }
+        .wd-actions { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+        .wd-actions .btn { height: 42px; justify-content: center; gap: 6px; border: none; font-weight: 700; font-size: .9rem !important; }
+        .wd-approve { background: #059669 !important; color: #fff !important; }
+        .wd-reject { background: #FEE2E2 !important; color: #B91C1C !important; }
+        .wd-decided { display: flex; flex-direction: column; gap: 2px; }
+        .wd-status { font-weight: 800; font-size: .88rem; }
+        .wd-approved .wd-status { color: #059669; }
+        .wd-rejected .wd-status { color: #DC2626; }
+        .wd-decided small { color: #64748B; font-size: .76rem; }
+        .wd-decided p { margin: 4px 0 0; font-size: .84rem; color: #334155; font-style: italic; }
     </style>
 <link rel="stylesheet" href="viewgo-theme.css" />
 </head>
@@ -524,6 +564,10 @@
                 <span>ViewGo Admin</span>
             </div>
             <div style="display:flex; gap:10px;">
+                <button class="btn wd-header-btn" id="btn-open-withdrawals" type="button">
+                    <span class="material-symbols-outlined">pix</span>
+                    Saques Pix
+                </button>
                 <button class="btn btn-primary" onclick="window.location.href='admin_agent.html'">
                     <span class="material-symbols-outlined">smart_toy</span>
                     Configurar Agente
@@ -547,6 +591,23 @@
                 <p style="font-size: 0.65rem; color: var(--text3); margin-top: 4px;">Clique para ver quem acessou</p>
             </div>
         </div>
+
+        <!-- ===== SAQUES PIX (Indique e ganhe) ===== -->
+        <section id="wd-section" class="wd-section">
+            <div class="wd-section-head">
+                <div>
+                    <div class="wd-section-title">Saques Pix — Indique e ganhe</div>
+                    <p>Envie o Pix pelo seu banco e depois toque em <b>Aprovar</b>. Ao <b>Rejeitar</b>, o valor volta para o saldo do usuário.</p>
+                </div>
+                <button type="button" id="wd-refresh" class="btn btn-outline"><span class="material-symbols-outlined">refresh</span>Atualizar</button>
+            </div>
+            <div id="wd-tabs" class="wd-tabs">
+                <button type="button" data-status="pending" class="active">Em análise <span class="wd-tab-count">0</span></button>
+                <button type="button" data-status="approved">Aprovados <span class="wd-tab-count">0</span></button>
+                <button type="button" data-status="rejected">Rejeitados <span class="wd-tab-count">0</span></button>
+            </div>
+            <div id="wd-list" class="wd-list"></div>
+        </section>
 
         <div style="margin-bottom: 20px;">
             <div style=" letter-spacing: -0.5px;">Usuários Cadastrados</div>
@@ -670,6 +731,7 @@
     <script src="https://www.gstatic.com/firebasejs/8.10.0/firebase-database.js"></script>
 
     <script src="adm.js"></script>
+    <script src="adm-withdrawals.js"></script>
 
     <script>
         // Pequeno ajuste no adm.js para lidar com a classe de visibilidade do modal

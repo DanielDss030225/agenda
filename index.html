@@ -512,6 +512,11 @@
                   <input id="inp-confirm" class="field-input" type="password" data-i18n="login_confirm_placeholder"
                     data-i18n-attr="placeholder" placeholder="Repita a senha" />
                 </div>
+                <div class="field-group">
+                  <label class="field-label" for="inp-ref-code" data-i18n="rw_register_label">Código de convite (opcional)</label>
+                  <input id="inp-ref-code" class="field-input" type="text" maxlength="12" autocomplete="off"
+                    autocapitalize="characters" data-i18n="rw_code_ph" data-i18n-attr="placeholder" placeholder="Ex.: ABC123" />
+                </div>
               </div>
 
             </div>
@@ -745,6 +750,10 @@
             class="btn btn-outline btn-full">
             <span class="material-symbols-outlined" style="margin-right:8px;">payments</span>
             <span data-i18n="finance_title">Finanças</span>
+          </button>
+          <button id="btn-open-profile" class="btn btn-outline btn-full rw-menu-btn" style="margin-bottom:10px;">
+            <span class="material-symbols-outlined" style="margin-right:8px;">redeem</span>
+            <span data-i18n="rw_menu">Indique e ganhe</span>
           </button>
           <button id="btn-open-settings" class="btn  btn-outline btn-full" style="margin-bottom: 10px; display: none;">
             <span class="material-symbols-outlined" style="margin-right:8px;">settings</span>
@@ -1573,6 +1582,7 @@
   <script src="i18n.js"></script>
   <script src="app.js"></script>
   <script src="shopping.js"></script>
+  <script src="rewards.js"></script>
 
   <!-- FINANCE MODAL -->
   <div id="modal-finances" class="modal-overlay hidden">
@@ -1802,6 +1812,56 @@
         <button type="submit" class="btn cart-btn-finish shop-submit">
           <span class="material-symbols-outlined">task_alt</span>
           <span data-i18n="shop_finish_confirm">Lançar despesa</span>
+        </button>
+      </form>
+    </div>
+  </div>
+
+  <!-- ===== PERFIL / INDIQUE E GANHE ===== -->
+  <div id="modal-profile" class="modal-overlay hidden">
+    <div class="modal-sheet modal-sheet-tall">
+      <div class="modal-handle"></div>
+      <div class="modal-header">
+        <div class="modal-title pf-title"><span class="material-symbols-outlined">account_circle</span><span data-i18n="rw_title">Meu perfil</span></div>
+        <button type="button" id="btn-close-profile" class="btn btn-ghost btn-icon-sm modal-close">
+          <span class="material-symbols-outlined">close</span>
+        </button>
+      </div>
+      <div id="profile-body" class="modal-body profile-body"></div>
+    </div>
+  </div>
+
+  <!-- ===== SOLICITAR SAQUE PIX ===== -->
+  <div id="modal-withdraw" class="modal-overlay hidden">
+    <div class="modal-sheet modal-sheet-auto">
+      <div class="modal-handle"></div>
+      <div class="modal-header">
+        <div class="modal-title" data-i18n="rw_withdraw_btn">Solicitar saque Pix</div>
+        <button type="button" id="btn-close-withdraw" class="btn btn-ghost btn-icon-sm modal-close">
+          <span class="material-symbols-outlined">close</span>
+        </button>
+      </div>
+      <form id="withdraw-form" class="modal-body shop-form" novalidate>
+        <div class="cart-finish-total">
+          <span data-i18n="rw_withdraw_amount">Valor do saque</span>
+          <strong id="withdraw-amount">R$ 0,00</strong>
+        </div>
+        <label class="field-label" data-i18n="rw_pix_type">Tipo de chave Pix</label>
+        <div id="withdraw-types" class="pf-pix-types">
+          <button type="button" data-type="cpf" data-i18n="rw_pix_cpf">CPF/CNPJ</button>
+          <button type="button" data-type="phone" data-i18n="rw_pix_phone">Celular</button>
+          <button type="button" data-type="email" data-i18n="rw_pix_email">E-mail</button>
+          <button type="button" data-type="random" data-i18n="rw_pix_random">Aleatória</button>
+        </div>
+        <div class="field-group">
+          <label class="field-label" for="withdraw-key" data-i18n="rw_pix_key">Chave Pix</label>
+          <input type="text" id="withdraw-key" class="field-input" maxlength="80" autocomplete="off" />
+        </div>
+        <p id="withdraw-error" class="form-error hidden"></p>
+        <p class="shop-hint" data-i18n="rw_withdraw_hint">O valor fica "em análise" e é pago na sua chave Pix após a validação. Confira a chave antes de enviar.</p>
+        <button type="submit" class="btn btn-primary shop-submit">
+          <span class="material-symbols-outlined">pix</span>
+          <span data-i18n="rw_withdraw_confirm">Enviar solicitação</span>
         </button>
       </form>
     </div>

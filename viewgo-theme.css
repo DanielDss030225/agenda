@@ -3332,3 +3332,132 @@ h1, h2, h3, h4,
    do Android (--modal-safe-bottom). Somar a mesma margem no rodapé criava uma faixa
    branca abaixo dos botões em aparelhos com barra de gestos/botões. */
 #modal-cart .cart-footer { padding-bottom: 12px; }
+
+
+/* ============================================================
+   PERFIL / INDIQUE E GANHE / SAQUE PIX
+   ============================================================ */
+.rw-menu-btn {
+  color: #047857 !important;
+  border-color: rgba(5, 150, 105, .35) !important;
+  background: rgba(5, 150, 105, .07) !important;
+}
+#modal-profile .modal-sheet { height: 92dvh; max-height: 92dvh !important; display: flex; flex-direction: column; }
+@media (min-width: 900px) { #modal-profile .modal-sheet { height: 88vh; max-height: 88vh !important; } }
+.pf-title { display: flex; align-items: center; gap: 8px; }
+.pf-title .material-symbols-outlined { color: var(--vg-accent); font-size: 22px !important; }
+.profile-body { flex: 1 1 auto; min-height: 0; overflow-y: auto; display: flex; flex-direction: column; gap: 14px; }
+
+.pf-head { display: flex; align-items: center; gap: 12px; }
+.pf-avatar {
+  width: 52px; height: 52px; flex: 0 0 auto;
+  display: grid; place-items: center;
+  border-radius: 50%;
+  background: linear-gradient(135deg, #7C3AED, #A855F7);
+  color: #fff; font-size: 1.4rem; font-weight: 800;
+}
+.pf-id { display: flex; flex-direction: column; min-width: 0; }
+.pf-id strong { font-size: 1.05rem; color: var(--vg-text-primary); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pf-id span { font-size: .82rem; color: var(--vg-text-muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pf-loading { display: flex; flex-direction: column; align-items: center; gap: 10px; padding: 40px 0; color: var(--vg-text-muted); font-size: .9rem; }
+
+.pf-wallet {
+  display: flex; flex-direction: column; gap: 6px;
+  padding: 18px;
+  border-radius: var(--vg-r-card);
+  background: linear-gradient(135deg, #059669, #047857);
+  color: #fff;
+  box-shadow: 0 10px 26px rgba(5, 150, 105, .28);
+}
+.pf-wallet-label { font-size: .75rem; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; opacity: .9; }
+.pf-wallet-value { font-size: 2.1rem; font-weight: 800; font-variant-numeric: tabular-nums; line-height: 1.1; }
+.pf-wallet-row { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin: 4px 0 6px; }
+.pf-wallet-row > div { display: flex; flex-direction: column; padding: 8px 10px; border-radius: 10px; background: rgba(255, 255, 255, .14); }
+.pf-wallet-row span { font-size: .7rem; opacity: .9; }
+.pf-wallet-row b { font-size: .98rem; font-variant-numeric: tabular-nums; }
+.pf-withdraw-btn {
+  height: 48px; justify-content: center; gap: 8px;
+  border: none; border-radius: var(--vg-r-cta);
+  background: #fff !important; color: #047857 !important;
+}
+.pf-withdraw-btn span:not(.material-symbols-outlined) { font-size: .95rem !important; font-weight: 700; }
+.pf-withdraw-btn:disabled { opacity: .55; pointer-events: none; }
+.pf-wallet-hint { font-size: .78rem; opacity: .92; text-align: center; }
+
+.pf-promo {
+  display: flex; flex-direction: column; gap: 10px;
+  padding: 18px;
+  border-radius: var(--vg-r-card);
+  background: linear-gradient(160deg, #F5F3FF, #EDE9FE);
+  border: 1px solid var(--vg-border-accent);
+}
+.pf-promo-badge {
+  align-self: flex-start; display: inline-flex; align-items: center; gap: 6px;
+  padding: 4px 10px; border-radius: var(--vg-r-pill);
+  background: var(--vg-accent); color: #fff;
+  font-size: .7rem; font-weight: 800; letter-spacing: .06em;
+}
+.pf-promo-badge .material-symbols-outlined { font-size: 16px !important; }
+.pf-promo h3 { margin: 0; font-size: 1.2rem; font-weight: 800; line-height: 1.25; color: #4C1D95; }
+.pf-promo p { margin: 0; font-size: .88rem; color: var(--vg-text-secondary); line-height: 1.4; }
+.pf-tiers { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+.pf-tier {
+  display: flex; flex-direction: column; align-items: center; gap: 2px; text-align: center;
+  padding: 10px 6px;
+  border-radius: var(--vg-r-input);
+  background: #fff;
+  border: 1px solid var(--vg-border-accent);
+}
+.pf-tier-n { font-size: .72rem; font-weight: 700; color: var(--vg-text-secondary); }
+.pf-tier strong { font-size: 1.15rem; font-weight: 800; color: #059669; font-variant-numeric: tabular-nums; }
+.pf-tier small { font-size: .66rem; color: var(--vg-text-muted); line-height: 1.25; }
+.pf-tier.done { background: #ECFDF5; border-color: rgba(5, 150, 105, .4); }
+.pf-progress { display: flex; flex-direction: column; gap: 6px; }
+.pf-progress-bar { height: 10px; border-radius: 6px; background: rgba(124, 58, 237, .14); overflow: hidden; }
+.pf-progress-bar span { display: block; height: 100%; border-radius: 6px; background: linear-gradient(90deg, #7C3AED, #059669); transition: width .4s var(--vg-ease); }
+.pf-progress small { font-size: .78rem; color: var(--vg-text-secondary); font-weight: 600; }
+.pf-code {
+  display: flex; align-items: center; justify-content: space-between; gap: 8px;
+  padding: 10px 14px;
+  border: 1.5px dashed var(--vg-accent);
+  border-radius: var(--vg-r-input);
+  background: #fff;
+}
+.pf-code div { display: flex; flex-direction: column; }
+.pf-code span { font-size: .7rem; font-weight: 700; text-transform: uppercase; letter-spacing: .05em; color: var(--vg-text-muted); }
+.pf-code strong { font-size: 1.4rem; font-weight: 800; letter-spacing: .18em; color: var(--vg-accent); font-family: ui-monospace, Menlo, Consolas, monospace; }
+.pf-code .btn { width: 44px; height: 44px; padding: 0; justify-content: center; color: var(--vg-accent) !important; }
+.pf-share { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.pf-share .btn { height: 46px; justify-content: center; gap: 6px; border-radius: var(--vg-r-cta); }
+.pf-share .btn span:not(.material-symbols-outlined) { font-size: .88rem !important; font-weight: 700; }
+.pf-share .btn .material-symbols-outlined { font-size: 20px !important; }
+.pf-share-wpp { background: #25D366 !important; color: #fff !important; border: none; }
+.pf-rule { font-size: .74rem !important; color: var(--vg-text-muted) !important; }
+
+.pf-section { display: flex; flex-direction: column; gap: 4px; }
+.pf-section-title { font-size: .95rem; font-weight: 800; color: var(--vg-text-primary); margin-bottom: 4px; }
+.pf-claim-row { display: flex; gap: 8px; }
+.pf-claim-row .field-input { flex: 1 1 auto; text-transform: uppercase; letter-spacing: .1em; }
+.pf-claim-row .btn { flex: 0 0 auto; padding: 0 18px; border-radius: var(--vg-r-input); }
+.pf-row { display: flex; align-items: center; gap: 10px; padding: 10px 0; border-bottom: 1px solid var(--vg-border); }
+.pf-row:last-child { border-bottom: none; }
+.pf-row-icon { font-size: 22px !important; color: var(--vg-warning); flex: 0 0 auto; }
+.pf-row-icon.ok { color: var(--vg-success); }
+.pf-row-main { flex: 1 1 auto; min-width: 0; display: flex; flex-direction: column; gap: 1px; }
+.pf-row-main strong { font-size: .9rem; color: var(--vg-text-primary); font-variant-numeric: tabular-nums; }
+.pf-row-main small { font-size: .75rem; color: var(--vg-text-muted); overflow: hidden; text-overflow: ellipsis; }
+.pf-row-main .pf-note { color: var(--vg-text-secondary); font-style: italic; white-space: normal; }
+.pf-chip { flex: 0 0 auto; padding: 4px 10px; border-radius: var(--vg-r-pill); font-size: .72rem; font-weight: 700; white-space: nowrap; }
+.pf-chip.ok, .pf-chip.approved { background: var(--vg-success-bg); color: var(--vg-success); }
+.pf-chip.wait, .pf-chip.pending { background: rgba(217, 119, 6, .1); color: #B45309; }
+.pf-chip.rejected { background: var(--vg-danger-bg); color: var(--vg-danger); }
+.pf-empty { margin: 0; padding: 10px 0; font-size: .85rem; color: var(--vg-text-muted); }
+
+.pf-pix-types { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px; margin: 4px 0 8px; }
+.pf-pix-types button {
+  appearance: none; height: 40px; padding: 0 4px;
+  border: 1px solid var(--vg-border); border-radius: var(--vg-r-input);
+  background: var(--vg-bg); color: var(--vg-text-secondary);
+  font-family: var(--vg-font); font-size: .78rem !important; font-weight: 700; cursor: pointer;
+}
+.pf-pix-types button.active { background: var(--vg-accent); border-color: var(--vg-accent); color: #fff; }
