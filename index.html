@@ -1785,6 +1785,10 @@
           <label class="field-label" for="cart-finish-store" data-i18n="shop_store_label">Loja (opcional)</label>
           <input type="text" id="cart-finish-store" class="field-input" maxlength="40" autocomplete="off" />
         </div>
+        <button type="button" id="btn-cart-check" class="btn btn-outline cart-check-open">
+          <span class="material-symbols-outlined">receipt_long</span>
+          <span data-i18n="shop_check_open">Conferir com a nota fiscal</span>
+        </button>
         <p class="shop-hint" data-i18n="shop_finish_hint">A compra será lançada como uma despesa de hoje, com a lista de produtos guardada nela.</p>
         <button type="submit" class="btn cart-btn-finish shop-submit">
           <span class="material-symbols-outlined">task_alt</span>
@@ -1792,6 +1796,22 @@
         </button>
       </form>
     </div>
+  </div>
+
+  <!-- ===== LISTA DE COMPRAS: CONFERIR COMPRA (nota fiscal) ===== -->
+  <div id="modal-cart-check" class="modal-overlay hidden">
+    <div class="modal-sheet modal-sheet-auto">
+      <div class="modal-handle"></div>
+      <div class="modal-header">
+        <div class="modal-title" data-i18n="shop_check_title">Conferir compra</div>
+        <button type="button" id="btn-close-cart-check" class="btn btn-ghost btn-icon-sm modal-close">
+          <span class="material-symbols-outlined">close</span>
+        </button>
+      </div>
+      <div id="cart-check-body" class="modal-body cart-check-body"></div>
+    </div>
+    <input type="file" id="cart-check-camera" accept="image/*" capture="environment" hidden />
+    <input type="file" id="cart-check-gallery" accept="image/*" multiple hidden />
   </div>
 
   <!-- ===== LISTA DE COMPRAS: SCANNER (câmera + OCR) ===== -->

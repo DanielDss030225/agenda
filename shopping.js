@@ -122,15 +122,19 @@
       items[dup.id] = { ...items[dup.id], qty };
       if (ref) ref.child(`items/${dup.id}/qty`).set(qty).catch(writeError);
       snack(t('shop_merged', { qty: fmtQty(qty, item.unit), unit: item.unit }));
+      renderAll();
+      remember(item);
+      return dup.id;
     } else {
       const id = newId();
       const data = { desc: item.desc, unitPrice: item.unitPrice, qty: item.qty, unit: item.unit, createdAt: Date.now() };
       items[id] = data;
       if (ref) ref.child(`items/${id}`).set(data).catch(writeError);
       snack(t('shop_added', { total: money(cartTotal()) }));
+      renderAll();
+      remember(item);
+      return id;
     }
-    renderAll();
-    remember(item);
   }
 
   function updateItem(id, patch) {
@@ -199,6 +203,7 @@
   function renderAll() {
     renderCart();
     renderBadges();
+    if (typeof renderCheck === 'function' && $id('modal-cart-check') && !$id('modal-cart-check').classList.contains('hidden')) renderCheck();
   }
 
   function renderBadges() {
@@ -718,18 +723,22 @@
 
   // Envia a foto ao Worker, que consulta a IA e devolve descrição + preços lidos
   async function callScanner(image) {
+    return callWorker('/scan', { image }, SCANNER_TIMEOUT_MS);
+  }
+
+  async function callWorker(route, payload, timeoutMs) {
     if (!scannerConfigured()) throw scanError('not_configured');
     if (navigator.onLine === false) throw scanError('offline');
     const user = (typeof firebase !== 'undefined' && firebase.auth) ? firebase.auth().currentUser : null;
     if (!user) throw scanError('unauthorized');
     const token = await user.getIdToken();
     const ctrl = typeof AbortController === 'function' ? new AbortController() : null;
-    const timer = ctrl ? setTimeout(() => ctrl.abort(), SCANNER_TIMEOUT_MS) : null;
+    const timer = ctrl ? setTimeout(() => ctrl.abort(), timeoutMs) : null;
     try {
-      const res = await fetch(`${SCANNER_API_URL}/scan`, {
+      const res = await fetch(`${SCANNER_API_URL}${route}`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
-        body: JSON.stringify({ image }),
+        body: JSON.stringify(payload),
         signal: ctrl ? ctrl.signal : undefined
       });
       const data = await res.json().catch(() => ({}));
@@ -1135,6 +1144,274 @@
   }
 
   // ============================================================
+  // CONFERIR COMPRA: fotos da nota fiscal × produtos lançados
+  // A IA lê a nota e diz qual linha é qual produto (pelo significado; descrição
+  // diferente é normal e NÃO é divergência). As divergências são calculadas aqui:
+  // quantidade, preço, produto lançado que não está na nota e item da nota não lançado.
+  // ============================================================
+  const CHECK_MAX_PHOTOS = 4;
+  const CHECK_TIMEOUT_MS = 90000;
+  const K = { photos: [], result: null, busy: false, error: '', ignored: new Set(), diffs: [] };
+
+  function openCheck() {
+    if (!cartCount()) return;
+    click();
+    K.photos = []; K.result = null; K.error = ''; K.ignored = new Set(); K.diffs = [];
+    renderCheck();
+    open('modal-cart-check');
+  }
+
+  function closeCheck() {
+    closeModal('modal-cart-check');
+    if (cartCount()) openFinish(); else openCart();
+  }
+
+  async function fileToReceiptImage(f) {
+    const url = URL.createObjectURL(f);
+    try {
+      const img = await new Promise((res, rej) => {
+        const im = new Image();
+        im.onload = () => res(im);
+        im.onerror = rej;
+        im.src = url;
+      });
+      const canvas = prepareImage(img, 0, 0, img.naturalWidth, img.naturalHeight, 1800);
+      let data = canvas.toDataURL('image/jpeg', 0.78);
+      if (data.length > 950000) data = canvas.toDataURL('image/jpeg', 0.6);
+      return data;
+    } finally {
+      URL.revokeObjectURL(url);
+    }
+  }
+
+  async function addCheckPhotos(files) {
+    const list = Array.from(files || []);
+    for (const f of list) {
+      if (K.photos.length >= CHECK_MAX_PHOTOS) { snack(t('shop_check_max', { n: CHECK_MAX_PHOTOS })); break; }
+      try { K.photos.push(await fileToReceiptImage(f)); } catch (e) { snack(t('shop_check_photo_err')); }
+    }
+    K.result = null; K.error = '';
+    renderCheck();
+  }
+
+  function checkErrorNote(err) {
+    switch (err && err.code) {
+      case 'not_configured': case 'offline': case 'unauthorized': case 'rate_limited': case 'image_too_large':
+        return scanErrorNote(err);
+      default: return t('shop_check_failed');
+    }
+  }
+
+  async function runCheck() {
+    if (K.busy || !K.photos.length) return;
+    click();
+    K.busy = true; K.error = '';
+    renderCheck();
+    const items = itemsArr().map(i => ({ id: i.id, desc: i.desc, unit: i.unit || 'un' }));
+    try {
+      const r = await callWorker('/receipt', { images: K.photos, items }, CHECK_TIMEOUT_MS);
+      const lines = Array.isArray(r.lines) ? r.lines : [];
+      if (!lines.length) {
+        K.error = t(r.notReceipt ? 'shop_check_not_receipt' : 'shop_check_nothing');
+      } else {
+        K.result = { lines: lines.map((l, n) => ({ ...l, n })), total: r.total != null ? +r.total : null, unreadable: +r.unreadable || 0 };
+        K.ignored = new Set();
+      }
+    } catch (err) {
+      console.error('[Lista de compras] erro ao conferir a nota:', err);
+      K.error = checkErrorNote(err);
+    } finally {
+      K.busy = false;
+      renderCheck();
+    }
+  }
+
+  // Quantidade, valor pago e preço unitário de uma ou mais linhas da nota (mesmo produto)
+  function receiptFigures(ls) {
+    const qty = round3(ls.reduce((s, l) => s + (+l.qty || 0), 0));
+    const paid = round2(ls.reduce((s, l) => s + (+l.total || 0) - (+l.discount || 0), 0));
+    const discount = round2(ls.reduce((s, l) => s + (+l.discount || 0), 0));
+    const unit = ls.some(l => l.unit === 'kg') ? 'kg' : 'un';
+    const one = ls.length === 1 ? ls[0] : null;
+    const printed = one && !one.discount && one.unitPrice && Math.abs(round2(one.unitPrice * one.qty) - one.total) <= 0.02 ? +one.unitPrice : null;
+    const unitPrice = printed || (qty > 0 ? round2(paid / qty) : 0);
+    return { qty, paid, discount, unit, unitPrice, desc: ls.map(l => l.desc).join(' + ') };
+  }
+
+  function computeCheck() {
+    const R = K.result;
+    const items = itemsArr();
+    const byId = new Map(items.map(i => [i.id, i]));
+    const groups = new Map();
+    const extra = [];
+    R.lines.forEach(l => {
+      if (l.match && byId.has(l.match)) {
+        if (!groups.has(l.match)) groups.set(l.match, []);
+        groups.get(l.match).push(l);
+      } else extra.push(l);
+    });
+    const all = [];
+    const ok = [];
+    items.forEach(it => {
+      const ls = groups.get(it.id);
+      if (!ls) { all.push({ key: 'miss:' + it.id, type: 'missing', item: it }); return; }
+      const r = receiptFigures(ls);
+      const unit = it.unit || 'un';
+      const qtyDiff = Math.abs(r.qty - (+it.qty || 0)) > 0.0005 || r.unit !== unit;
+      // Diferença de centavos por arredondamento (produto pesado) não conta
+      const priceDiff = Math.abs(r.unitPrice - round2(it.unitPrice)) >= 0.01 &&
+        Math.abs(round2((+it.unitPrice || 0) * r.qty) - r.paid) > 0.02;
+      if (qtyDiff || priceDiff) all.push({ key: 'item:' + it.id, type: 'diff', item: it, r, qtyDiff, priceDiff });
+      else ok.push({ item: it, r });
+    });
+    extra.forEach(l => all.push({ key: 'extra:' + l.n, type: 'extra', line: l, r: receiptFigures([l]) }));
+    const diffs = all.filter(d => !K.ignored.has(d.key));
+    return { diffs, ok, ignored: all.length - diffs.length };
+  }
+
+  const niceDesc = (s) => String(s || '').toLowerCase().replace(/(^|\s)\S/g, c => c.toUpperCase()).slice(0, 60);
+
+  function fixDiff(d) {
+    if (d.type === 'missing') removeItem(d.item.id);
+    else if (d.type === 'diff') updateItem(d.item.id, { qty: d.r.qty, unit: d.r.unit, unitPrice: d.r.unitPrice });
+    else if (d.type === 'extra') {
+      const id = addItem({ desc: niceDesc(d.line.desc), unitPrice: d.r.unitPrice, qty: d.r.qty, unit: d.r.unit });
+      if (id) d.line.match = id;
+    }
+  }
+
+  function qtyPrice(qty, unit, price) {
+    return `${fmtQty(qty, unit)} ${esc(unit)} × ${money(price)}`;
+  }
+
+  function checkCard(d) {
+    let tag, cls, title, sub, compare = '', action;
+    if (d.type === 'missing') {
+      tag = t('shop_check_tag_missing'); cls = 'missing';
+      title = esc(d.item.desc);
+      sub = esc(t('shop_check_missing_hint'));
+      compare = `<div class="check-compare"><div><span>${esc(t('shop_check_on_list'))}</span><strong>${qtyPrice(d.item.qty, d.item.unit || 'un', d.item.unitPrice)}</strong><em>${money(lineTotal(d.item))}</em></div></div>`;
+      action = t('shop_check_remove');
+    } else if (d.type === 'extra') {
+      tag = t('shop_check_tag_extra'); cls = 'extra';
+      title = esc(niceDesc(d.line.desc));
+      sub = esc(t('shop_check_extra_hint'));
+      compare = `<div class="check-compare"><div class="is-receipt"><span>${esc(t('shop_check_on_receipt'))}</span><strong>${qtyPrice(d.r.qty, d.r.unit, d.r.unitPrice)}</strong><em>${money(d.r.paid)}</em></div></div>`;
+      action = t('shop_check_add');
+    } else {
+      tag = t(d.qtyDiff && d.priceDiff ? 'shop_check_tag_both' : d.qtyDiff ? 'shop_check_tag_qty' : 'shop_check_tag_price'); cls = 'diff';
+      title = esc(d.item.desc);
+      sub = esc(t('shop_check_as', { desc: d.r.desc }));
+      const disc = d.r.discount > 0 ? `<small>${esc(t('shop_check_discount', { v: money(d.r.discount) }))}</small>` : '';
+      compare = `<div class="check-compare">
+          <div><span>${esc(t('shop_check_on_list'))}</span><strong>${qtyPrice(d.item.qty, d.item.unit || 'un', d.item.unitPrice)}</strong><em>${money(lineTotal(d.item))}</em></div>
+          <div class="is-receipt"><span>${esc(t('shop_check_on_receipt'))}</span><strong>${qtyPrice(d.r.qty, d.r.unit, d.r.unitPrice)}</strong><em>${money(d.r.paid)}</em>${disc}</div>
+        </div>`;
+      action = t('shop_check_use_receipt');
+    }
+    return `<div class="check-card check-card-${cls}">
+        <span class="check-tag">${esc(tag)}</span>
+        <div class="check-card-title">${title}</div>
+        <div class="check-card-sub">${sub}</div>
+        ${compare}
+        <div class="check-card-actions">
+          <button type="button" class="btn btn-ghost" data-ignore="${esc(d.key)}">${esc(t('shop_check_ignore'))}</button>
+          <button type="button" class="btn btn-primary" data-fix="${esc(d.key)}">${esc(action)}</button>
+        </div>
+      </div>`;
+  }
+
+  function renderCheck() {
+    const body = $id('cart-check-body');
+    if (!body) return;
+    if (K.busy) {
+      body.innerHTML = `<div class="check-busy"><div class="check-spinner"></div><strong>${esc(t('shop_check_reading'))}</strong><span>${esc(t('shop_check_reading_hint'))}</span></div>`;
+      return;
+    }
+    if (!K.result) {
+      const n = K.photos.length;
+      body.innerHTML = `
+        <p class="shop-hint check-intro">${esc(t('shop_check_intro'))}</p>
+        <div class="check-photos">
+          ${K.photos.map((p, i) => `<div class="check-photo"><img src="${p}" alt=""><button type="button" class="check-photo-del" data-del="${i}" aria-label="${esc(t('shop_check_remove_photo'))}"><span class="material-symbols-outlined">close</span></button><span class="check-photo-n">${i + 1}</span></div>`).join('')}
+          ${n < CHECK_MAX_PHOTOS ? `
+            <button type="button" class="check-photo-add" data-act="camera"><span class="material-symbols-outlined">photo_camera</span><span>${esc(t('shop_check_take'))}</span></button>
+            <button type="button" class="check-photo-add" data-act="gallery"><span class="material-symbols-outlined">photo_library</span><span>${esc(t('shop_check_gallery'))}</span></button>` : ''}
+        </div>
+        <p class="check-count">${esc(t('shop_check_count', { n, max: CHECK_MAX_PHOTOS }))}</p>
+        ${K.error ? `<div class="check-alert check-alert-error"><span class="material-symbols-outlined">error</span><span>${esc(K.error)}</span></div>` : ''}
+        <button type="button" class="btn btn-primary shop-submit" data-act="run" ${n ? '' : 'disabled'}>
+          <span class="material-symbols-outlined">fact_check</span><span>${esc(t('shop_check_run'))}</span>
+        </button>`;
+      return;
+    }
+
+    const R = K.result;
+    const { diffs, ok, ignored } = computeCheck();
+    K.diffs = diffs;
+    const listTotal = cartTotal();
+    const readSum = round2(R.lines.reduce((s, l) => s + (+l.total || 0) - (+l.discount || 0), 0));
+    const notes = [];
+    if (R.unreadable > 0) notes.push(t(R.unreadable === 1 ? 'shop_check_unreadable_one' : 'shop_check_unreadable_many', { n: R.unreadable }));
+    if (R.total != null && Math.abs(readSum - R.total) > 0.05) notes.push(t('shop_check_sum_warn', { sum: money(readSum) }));
+    else if (!diffs.length && R.total != null && Math.abs(listTotal - R.total) > 0.02) notes.push(t('shop_check_total_diff'));
+    if (ignored) notes.push(t('shop_check_ignored', { n: ignored }));
+
+    body.innerHTML = `
+      <div class="check-summary ${diffs.length ? 'has-diffs' : 'all-ok'}">
+        <span class="material-symbols-outlined">${diffs.length ? 'report' : 'verified'}</span>
+        <strong>${esc(diffs.length ? t(diffs.length === 1 ? 'shop_check_found_one' : 'shop_check_found_many', { n: diffs.length }) : t('shop_check_all_ok'))}</strong>
+      </div>
+      <div class="check-totals">
+        <div><span>${esc(t('shop_check_receipt_total'))}</span><strong>${R.total != null ? money(R.total) : '—'}</strong></div>
+        <div><span>${esc(t('shop_check_list_total'))}</span><strong>${money(listTotal)}</strong></div>
+      </div>
+      ${notes.map(n => `<div class="check-alert"><span class="material-symbols-outlined">info</span><span>${esc(n)}</span></div>`).join('')}
+      ${diffs.length > 1 ? `<button type="button" class="btn btn-primary check-fix-all" data-act="fixall"><span class="material-symbols-outlined">done_all</span><span>${esc(t('shop_check_fix_all'))}</span></button>` : ''}
+      <div class="check-list">${diffs.map(checkCard).join('')}</div>
+      ${ok.length ? `<details class="check-ok"${diffs.length ? '' : ' open'}>
+        <summary>${esc(t('shop_check_ok', { n: ok.length }))}</summary>
+        ${ok.map(o => `<div class="check-ok-row">
+            <span class="material-symbols-outlined">check_circle</span>
+            <div><strong>${esc(o.item.desc)}</strong><small>${esc(o.r.desc)}</small></div>
+            <em>${money(lineTotal(o.item))}</em>
+          </div>`).join('')}
+      </details>` : ''}
+      <div class="shop-actions">
+        <button type="button" class="btn btn-outline" data-act="restart"><span class="material-symbols-outlined">restart_alt</span><span>${esc(t('shop_check_restart'))}</span></button>
+        <button type="button" class="btn btn-primary" style="flex:1 1 auto" data-act="done"><span class="material-symbols-outlined">check</span><span>${esc(t('shop_check_done'))}</span></button>
+      </div>`;
+  }
+
+  function onCheckClick(e) {
+    const del = e.target.closest('[data-del]');
+    if (del) { click(); K.photos.splice(+del.dataset.del, 1); K.error = ''; renderCheck(); return; }
+    const fix = e.target.closest('[data-fix]');
+    if (fix) {
+      const d = K.diffs.find(x => x.key === fix.dataset.fix);
+      if (d) { click(); fixDiff(d); renderCheck(); }
+      return;
+    }
+    const ign = e.target.closest('[data-ignore]');
+    if (ign) { click(); K.ignored.add(ign.dataset.ignore); renderCheck(); return; }
+    const act = e.target.closest('[data-act]');
+    if (!act) return;
+    switch (act.dataset.act) {
+      case 'camera': click(); $id('cart-check-camera').click(); break;
+      case 'gallery': click(); $id('cart-check-gallery').click(); break;
+      case 'run': runCheck(); break;
+      case 'fixall':
+        click();
+        K.diffs.slice().forEach(fixDiff);
+        renderCheck();
+        snack(t('shop_check_fixed'));
+        break;
+      case 'restart': click(); K.result = null; K.error = ''; K.photos = []; K.ignored = new Set(); renderCheck(); break;
+      case 'done': click(); closeCheck(); break;
+    }
+  }
+
+  // ============================================================
   // INICIALIZAÇÃO
   // ============================================================
   function init() {
@@ -1248,6 +1525,18 @@
     // Finalizar
     $id('cart-finish-form').addEventListener('submit', onFinishSubmit);
     $id('btn-close-cart-finish').onclick = () => { closeModal('modal-cart-finish'); open('modal-cart'); };
+
+    // Conferir compra (nota fiscal)
+    if ($id('modal-cart-check')) {
+      $id('btn-cart-check').onclick = openCheck;
+      $id('btn-close-cart-check').onclick = () => { click(); closeCheck(); };
+      $id('cart-check-body').addEventListener('click', onCheckClick);
+      ['cart-check-camera', 'cart-check-gallery'].forEach(id => $id(id).addEventListener('change', (e) => {
+        const files = Array.from(e.target.files || []);
+        e.target.value = '';
+        addCheckPhotos(files);
+      }));
+    }
 
     // Scanner
     $id('btn-scanner-close').onclick = () => closeScanner();

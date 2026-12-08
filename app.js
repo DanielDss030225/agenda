@@ -1328,7 +1328,7 @@ function toggleSideMenu(open) {
 
 window.closeAnyModal = () => {
   toggleSideMenu(false);
-  ['modal-day', 'modal-event', 'modal-search', 'modal-scale', 'modal-logout', 'modal-onboarding-sound', 'modal-bible', 'modal-lang', 'modal-finances', 'modal-transaction', 'modal-confirm', 'modal-recurrence-choice', 'modal-quick-trans', 'modal-cart', 'modal-cart-item', 'modal-cart-finish', 'modal-scanner'].forEach(closeModal);
+  ['modal-day', 'modal-event', 'modal-search', 'modal-scale', 'modal-logout', 'modal-onboarding-sound', 'modal-bible', 'modal-lang', 'modal-finances', 'modal-transaction', 'modal-confirm', 'modal-recurrence-choice', 'modal-quick-trans', 'modal-cart', 'modal-cart-item', 'modal-cart-finish', 'modal-cart-check', 'modal-scanner'].forEach(closeModal);
 };
 
 window.showRecurrenceChoiceModal = function (onOnlyThis, onAll, hideOnlyThis = false) {
