@@ -2975,6 +2975,12 @@ h1, h2, h3, h4,
 }
 .purchase-items[open] summary::after { transform: rotate(180deg); }
 .purchase-items summary .material-symbols-outlined { font-size: 20px; color: #2563EB; }
+.purchase-items-edit {
+  width: calc(100% - 28px);
+  min-height: 40px;
+  margin: 0 14px 10px;
+  font-size: .8rem;
+}
 .purchase-items-list { padding: 0 14px 10px; max-height: 260px; overflow-y: auto; }
 .purchase-item {
   display: grid;

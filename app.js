@@ -930,9 +930,21 @@ function bindFifthBiz(prefix) {
   cb.addEventListener('change', () => { updateFifthBizUI(prefix); play('click'); });
   if (dateEl) {
     const resnap = () => { if (cb.checked) { snapFifthBizDate(prefix); renderFifthBizHint(prefix); } };
-    dateEl.addEventListener('change', resnap);
+    const clearTransFifthBizOnDateEdit = () => {
+      if (prefix === 'trans' && cb.checked) {
+        cb.checked = false;
+        updateFifthBizUI(prefix, false);
+      }
+    };
+    dateEl.addEventListener('input', () => {
+      clearTransFifthBizOnDateEdit();
+      if (dateEl.value.length === 10) resnap();
+    });
+    dateEl.addEventListener('change', () => {
+      clearTransFifthBizOnDateEdit();
+      resnap();
+    });
     dateEl.addEventListener('blur', resnap);
-    dateEl.addEventListener('input', () => { if (dateEl.value.length === 10) resnap(); });
   }
   if (rec) rec.addEventListener('change', () => renderFifthBizHint(prefix));
 }

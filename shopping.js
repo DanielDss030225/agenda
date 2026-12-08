@@ -50,6 +50,7 @@
 
   // ---------- estado e sincronização ----------
   const C = { uid: null, ref: null, items: {}, budget: 0, history: {}, editingId: null };
+  let purchaseEditSession = null;
   let scannerHistoryEntry = false;
   let scannerSheetHistoryEntry = false;
   let cartHistoryEntry = false;
@@ -97,31 +98,33 @@
 
   function cartRef() { start(); return C.ref; }
 
-  const itemsArr = () => Object.entries(C.items)
+  const activeItems = () => purchaseEditSession ? purchaseEditSession.items : C.items;
+  const itemsArr = () => Object.entries(activeItems())
     .map(([id, it]) => ({ id, ...it }))
     .sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0));
   const lineTotal = (it) => round2((+it.unitPrice || 0) * (+it.qty || 0));
   const cartTotal = () => round2(itemsArr().reduce((s, i) => s + lineTotal(i), 0));
-  const cartCount = () => Object.keys(C.items).length;
+  const cartCount = () => Object.keys(activeItems()).length;
 
   // ---------- operações do carrinho ----------
   function newId() { return 'i' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6); }
 
   function addItem(item) {
-    const ref = cartRef();
-    if (!ref) return;
+    const items = activeItems();
+    const ref = purchaseEditSession ? null : cartRef();
+    if (!purchaseEditSession && !ref) return;
     const key = normDesc(item.desc);
     const dup = itemsArr().find(i => normDesc(i.desc) === key && round2(i.unitPrice) === round2(item.unitPrice) && (i.unit || 'un') === item.unit);
     if (dup) {
       const qty = round3((+dup.qty || 0) + item.qty);
-      C.items[dup.id] = { ...C.items[dup.id], qty };
-      ref.child(`items/${dup.id}/qty`).set(qty).catch(writeError);
+      items[dup.id] = { ...items[dup.id], qty };
+      if (ref) ref.child(`items/${dup.id}/qty`).set(qty).catch(writeError);
       snack(t('shop_merged', { qty: fmtQty(qty, item.unit), unit: item.unit }));
     } else {
       const id = newId();
       const data = { desc: item.desc, unitPrice: item.unitPrice, qty: item.qty, unit: item.unit, createdAt: Date.now() };
-      C.items[id] = data;
-      ref.child(`items/${id}`).set(data).catch(writeError);
+      items[id] = data;
+      if (ref) ref.child(`items/${id}`).set(data).catch(writeError);
       snack(t('shop_added', { total: money(cartTotal()) }));
     }
     renderAll();
@@ -129,23 +132,25 @@
   }
 
   function updateItem(id, patch) {
-    const ref = cartRef();
-    if (!ref || !C.items[id]) return;
-    C.items[id] = { ...C.items[id], ...patch };
-    ref.child(`items/${id}`).update(patch).catch(writeError);
+    const items = activeItems();
+    const ref = purchaseEditSession ? null : cartRef();
+    if ((!purchaseEditSession && !ref) || !items[id]) return;
+    items[id] = { ...items[id], ...patch };
+    if (ref) ref.child(`items/${id}`).update(patch).catch(writeError);
     renderAll();
   }
 
   function removeItem(id) {
-    const ref = cartRef();
-    const old = C.items[id];
-    if (!ref || !old) return;
-    delete C.items[id];
-    ref.child(`items/${id}`).remove().catch(writeError);
+    const items = activeItems();
+    const ref = purchaseEditSession ? null : cartRef();
+    const old = items[id];
+    if ((!purchaseEditSession && !ref) || !old) return;
+    delete items[id];
+    if (ref) ref.child(`items/${id}`).remove().catch(writeError);
     renderAll();
     snack(t('shop_removed'), t('shop_undo'), () => {
-      C.items[id] = old;
-      ref.child(`items/${id}`).set(old).catch(writeError);
+      items[id] = old;
+      if (ref) ref.child(`items/${id}`).set(old).catch(writeError);
       renderAll();
     });
   }
@@ -224,8 +229,23 @@
   function renderCart() {
     const list = $id('cart-list');
     if (!list) return;
+    const isEditingPurchase = !!purchaseEditSession;
     const items = itemsArr();
     const total = cartTotal();
+    const title = $id('modal-cart')?.querySelector('.cart-title [data-i18n]');
+    if (title) {
+      const key = isEditingPurchase ? 'shop_edit_purchase_title' : 'shop_title';
+      title.setAttribute('data-i18n', key);
+      title.textContent = t(key);
+    }
+    const finishText = $id('btn-cart-finish')?.querySelector('[data-i18n]');
+    if (finishText) {
+      const key = isEditingPurchase ? 'shop_save_purchase_items' : 'shop_finish';
+      finishText.setAttribute('data-i18n', key);
+      finishText.textContent = t(key);
+    }
+    $id('btn-cart-budget')?.classList.toggle('hidden', isEditingPurchase);
+    $id('btn-cart-clear')?.classList.toggle('hidden', isEditingPurchase);
 
     $id('cart-total').textContent = money(total);
     $id('cart-count').textContent = items.length
@@ -236,7 +256,7 @@
     const bar = $id('cart-budget-bar');
     const fill = $id('cart-budget-fill');
     const btxt = $id('cart-budget-text');
-    if (C.budget > 0) {
+    if (!isEditingPurchase && C.budget > 0) {
       const pct = Math.min(100, (total / C.budget) * 100);
       const left = round2(C.budget - total);
       bar.classList.remove('hidden');
@@ -434,14 +454,82 @@
     open('modal-cart');
   }
 
+  function reopenPurchase(trans) {
+    if (!trans || !trans.id || trans.source !== 'shopping') return;
+    const rawItems = Array.isArray(trans.items) ? trans.items : Object.values(trans.items || {});
+    const items = {};
+    rawItems.forEach((item, index) => {
+      const id = item.id || `purchase-${index + 1}`;
+      items[id] = {
+        desc: String(item.desc || ''),
+        unitPrice: round2(item.unitPrice),
+        qty: round3(item.qty),
+        unit: item.unit || 'un',
+        createdAt: item.createdAt || Date.now() + index
+      };
+    });
+    purchaseEditSession = { transaction: { ...trans }, items };
+    C.editingId = null;
+    closeModal('modal-transaction');
+    openCart();
+  }
+
+  async function savePurchaseEdit() {
+    const session = purchaseEditSession;
+    if (!session || finishing || !session.transaction.id) return;
+    finishing = true;
+    const items = itemsArr().map(i => ({
+      desc: i.desc,
+      unitPrice: round2(i.unitPrice),
+      qty: round3(i.qty),
+      unit: i.unit || 'un'
+    }));
+    const updated = { ...session.transaction, amount: cartTotal(), items };
+    showLoading('loading_saving');
+    try {
+      await userRef(`transactions/${updated.id}`).update({ amount: updated.amount, items: updated.items });
+      const index = S.transactions.findIndex(t => t.id === updated.id);
+      if (index >= 0) S.transactions[index] = updated;
+      purchaseEditSession = null;
+      S.lastRenderedYear = null;
+      refreshCalendar();
+      if (!$id('modal-finances').classList.contains('hidden')) updateFinanceUI();
+      closeCart();
+      if (typeof window.openTransactionForm === 'function') window.openTransactionForm(null, updated);
+      hideLoading();
+      showToast(t('shop_purchase_updated'));
+    } catch (err) {
+      console.error('[Lista de compras] erro ao atualizar produtos da compra:', err);
+      hideLoading();
+      snack(t('shop_save_error'));
+    } finally {
+      finishing = false;
+    }
+  }
+
+  function onCartFinishClick() {
+    if (purchaseEditSession) savePurchaseEdit();
+    else openFinish();
+  }
+
   function confirmCloseCart() {
     cartCloseConfirmationActive = true;
-    window.showConfirmModal('shop_close_cart_title', 'shop_close_cart_desc', () => {
+    const editingPurchase = purchaseEditSession;
+    const titleKey = editingPurchase ? 'shop_discard_purchase_edit_title' : 'shop_close_cart_title';
+    const descKey = editingPurchase ? 'shop_discard_purchase_edit_desc' : 'shop_close_cart_desc';
+    const confirmAction = editingPurchase ? 'shop_discard_purchase_edit_confirm' : 'shop_close_cart_confirm';
+    const cancelAction = editingPurchase ? 'shop_continue_editing' : 'shop_continue_shopping';
+    window.showConfirmModal(titleKey, descKey, () => {
       cartCloseConfirmationActive = false;
       cartHistoryEntry = false;
       cartConfirmationHistoryEntry = false;
       replaceShoppingHistory(null);
-    }, { cancel: 'shop_continue_shopping', confirm: 'shop_close_cart_confirm' });
+      if (editingPurchase && purchaseEditSession) {
+        const transaction = purchaseEditSession.transaction;
+        purchaseEditSession = null;
+        if (typeof window.openTransactionForm === 'function') window.openTransactionForm(null, transaction);
+      }
+    }, { cancel: cancelAction, confirm: confirmAction });
     cartConfirmationHistoryEntry = pushShoppingHistory('cart-confirm');
 
     const cancel = $id('btn-cancel-confirm');
@@ -459,6 +547,11 @@
   let cartConfirmationHistoryEntry = false;
 
   function closeCart() {
+    if (purchaseEditSession) {
+      if (cartHistoryEntry) history.back();
+      else confirmCloseCart();
+      return;
+    }
     closeModal('modal-cart');
     if (cartHistoryEntry) {
       cartHistoryEntry = false;
@@ -472,7 +565,7 @@
     const row = e.target.closest('.cart-item');
     if (!btn || !row) return;
     const id = row.dataset.id;
-    const it = C.items[id];
+    const it = activeItems()[id];
     if (!it) return;
     const unit = it.unit || 'un';
     const step = unit === 'kg' ? 0.1 : 1;
@@ -551,7 +644,7 @@
   // ---------- modal de produto (manual / edição) ----------
   function openItemModal(id) {
     C.editingId = id || null;
-    const it = id ? C.items[id] : null;
+    const it = id ? activeItems()[id] : null;
     const title = $id('cart-item-title');
     const key = it ? 'shop_edit_item' : 'shop_add_item';
     title.setAttribute('data-i18n', key);
@@ -567,7 +660,7 @@
     const v = validate('ci');
     if (!v) return;
     click();
-    if (C.editingId && C.items[C.editingId]) {
+    if (C.editingId && activeItems()[C.editingId]) {
       updateItem(C.editingId, v);
       remember(v);
     } else {
@@ -1073,7 +1166,7 @@
     $id('btn-cart-scan').onclick = () => { click(); openScanner(); };
     $id('btn-cart-manual').onclick = () => { click(); openItemModal(null); };
     $id('btn-cart-clear').onclick = () => { if (cartCount()) confirmClear(); };
-    $id('btn-cart-finish').onclick = () => { click(); openFinish(); };
+    $id('btn-cart-finish').onclick = () => { click(); onCartFinishClick(); };
     $id('btn-cart-budget').onclick = () => { click(); toggleBudgetEditor(); };
 
     // Produto manual / edição
@@ -1141,14 +1234,19 @@
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', init);
   else init();
 
-  // Lista de produtos dentro do formulário de transação (só leitura)
+  // Produtos da compra dentro da transação, com atalho para reabrir no carrinho.
   function renderPurchaseItems(trans) {
     const box = $id('trans-purchase-items');
     if (!box) return;
     const raw = trans && trans.items;
     const items = Array.isArray(raw) ? raw : (raw ? Object.values(raw) : []);
+    const editButton = $id('btn-edit-purchase-items');
     box.open = false;
-    if (!items.length) { box.classList.add('hidden'); return; }
+    if (!items.length) {
+      box.classList.add('hidden');
+      editButton?.classList.add('hidden');
+      return;
+    }
     $id('trans-purchase-items-title').textContent = t(items.length === 1 ? 'shop_count_one' : 'shop_count_many', { n: items.length });
     $id('trans-purchase-items-list').innerHTML = items.map(i => {
       const unit = i.unit || 'un';
@@ -1159,6 +1257,11 @@
         </div>`;
     }).join('');
     box.classList.remove('hidden');
+    if (editButton) {
+      const canEdit = trans.source === 'shopping';
+      editButton.classList.toggle('hidden', !canEdit);
+      editButton.onclick = () => canEdit && reopenPurchase(trans);
+    }
   }
 
   // API usada pelo app.js
@@ -1167,6 +1270,7 @@
     stop,
     openCart,
     openScanner,
+    reopenPurchase,
     renderPurchaseItems,
     handlesSystemBack: () =>
       !$id('modal-scanner').classList.contains('hidden') ||
