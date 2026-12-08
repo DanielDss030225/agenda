@@ -163,7 +163,10 @@
     .msg pre { max-width: 100%; overflow-x: auto; white-space: pre; padding: 8px; border-radius: 6px; background: rgba(15, 23, 42, .06); }
     .msg pre code { padding: 0; background: transparent; }
     .msg a { color: inherit; text-decoration: underline; text-underline-offset: 2px; }
-    }
+    .msg .agent-md-table-wrap { max-width: 100%; overflow-x: auto; margin: 6px 0; -webkit-overflow-scrolling: touch; }
+    .msg .agent-md-table { width: 100%; min-width: 480px; border-collapse: collapse; font-size: .88em; }
+    .msg .agent-md-table th, .msg .agent-md-table td { padding: 6px 8px; border: 1px solid var(--border); text-align: left; vertical-align: top; }
+    .msg .agent-md-table th { background: rgba(124, 58, 237, .08); font-weight: 700; }
 
     @keyframes fadeIn {
       from {
@@ -606,8 +609,43 @@
         output.push(`</${listType}>`);
         listType = null;
       };
+      const splitTableRow = (line) => {
+        let source = line.trim();
+        if (source.startsWith('|')) source = source.slice(1);
+        if (source.endsWith('|') && !source.endsWith('\\|')) source = source.slice(0, -1);
+        const cells = [];
+        let cell = '';
+        let escaped = false;
+        for (const char of source) {
+          if (escaped) {
+            cell += char === '|' ? '|' : `\\${char}`;
+            escaped = false;
+          } else if (char === '\\') escaped = true;
+          else if (char === '|') { cells.push(cell.trim()); cell = ''; }
+          else cell += char;
+        }
+        if (escaped) cell += '\\';
+        cells.push(cell.trim());
+        return cells;
+      };
+      const isTableSeparator = (line) => {
+        const cells = splitTableRow(line);
+        return cells.length > 1 && cells.every(cell => /^:?-{3,}:?$/.test(cell));
+      };
+      const renderTable = (headerLine, separatorLine, bodyLines) => {
+        const headers = splitTableRow(headerLine);
+        const alignments = splitTableRow(separatorLine).map(cell => cell.startsWith(':') && cell.endsWith(':') ? 'center' : cell.endsWith(':') ? 'right' : 'left');
+        const cellHtml = (cell, index, tag) => `<${tag}${tag === 'th' ? ` scope="col"` : ''} style="text-align:${alignments[index] || 'left'}">${renderAgentInline(cell || '')}</${tag}>`;
+        const header = headers.map((cell, index) => cellHtml(cell, index, 'th')).join('');
+        const rows = bodyLines.map(row => {
+          const cells = splitTableRow(row);
+          return `<tr>${headers.map((_, index) => cellHtml(cells[index] || '', index, 'td')).join('')}</tr>`;
+        }).join('');
+        output.push(`<div class="agent-md-table-wrap"><table class="agent-md-table"><thead><tr>${header}</tr></thead><tbody>${rows}</tbody></table></div>`);
+      };
 
-      for (const line of lines) {
+      for (let index = 0; index < lines.length; index++) {
+        const line = lines[index];
         if (/^\s*```/.test(line)) {
           flushParagraph();
           closeList();
@@ -626,6 +664,20 @@
         if (!line.trim()) {
           flushParagraph();
           closeList();
+          continue;
+        }
+
+        if (line.includes('|') && index + 1 < lines.length && isTableSeparator(lines[index + 1])) {
+          flushParagraph();
+          closeList();
+          const bodyLines = [];
+          index += 2;
+          while (index < lines.length && lines[index].trim() && lines[index].includes('|')) {
+            bodyLines.push(lines[index]);
+            index++;
+          }
+          renderTable(line, lines[index - bodyLines.length - 1], bodyLines);
+          index--;
           continue;
         }
 
@@ -1197,16 +1249,115 @@
       return data;
     }
 
+    const agentMutationTools = new Set([
+      'create_event', 'update_event', 'delete_event',
+      'create_transaction', 'update_transaction', 'delete_transaction',
+      'set_item_status', 'set_work_schedule',
+      'add_shopping_cart_item', 'remove_shopping_cart_item', 'clear_shopping_cart'
+    ]);
+
+    function isUsableAgentReply(value) {
+      if (typeof value !== 'string') return false;
+      const text = value.trim();
+      if (!text || text.length > 1800 || /<\|(?:im_|gh|fim)|\bassistant to=|\banalysis to=/i.test(text)) return false;
+      const lines = text.split(/\r?\n/).map(line => line.trim()).filter(Boolean);
+      const brokenLines = lines.filter(line => /^(?:\.{2,}|…+|oops!?|sorry…?)$/i.test(line));
+      if (brokenLines.length >= 6 || (lines.length >= 12 && brokenLines.length / lines.length > 0.3)) return false;
+      const words = (text.toLocaleLowerCase().match(/[\p{L}\p{N}]+/gu) || []);
+      if (words.length > 35 && new Set(words).size / words.length < 0.22) return false;
+      return true;
+    }
+
+    function formatAgentDate(date) {
+      if (!validAgentDate(date)) return String(date || '');
+      return new Date(`${date}T12:00:00`).toLocaleDateString(getLang() === 'en' ? 'en-US' : 'pt-BR');
+    }
+
+    function formatAgentMutationResults(actions) {
+      const outcomes = actions.map(action => action.result || {});
+      const successful = actions.filter(action => action.result?.ok && !action.result?.cancelled);
+      const failed = actions.filter(action => !action.result?.ok);
+      const cancelled = actions.filter(action => action.result?.cancelled);
+      const allTransactions = actions.length > 0 && actions.every(action => action.name === 'create_transaction' && action.result?.ok && action.result?.item);
+      const allEvents = actions.length > 0 && actions.every(action => action.name === 'create_event' && action.result?.ok && action.result?.item);
+
+      if (!successful.length && cancelled.length) return getLang() === 'en'
+        ? 'The action was cancelled. I did not make the change.'
+        : 'A ação foi cancelada. Não fiz a alteração.';
+
+      if (allTransactions) {
+        const items = actions.map(action => action.result.item);
+        const types = new Set(items.map(item => item.type));
+        const label = types.size === 1
+          ? (items[0].type === 'income' ? (items.length === 1 ? 'receita' : 'receitas') : (items.length === 1 ? 'despesa' : 'despesas'))
+          : 'lançamentos';
+        const dates = new Set(items.map(item => item.date));
+        const dateText = dates.size === 1 ? `${getLang() === 'en' ? ' for ' : ' para '}${formatAgentDate(items[0].date)}` : '';
+        const rows = items.map(item => `- ${new Intl.NumberFormat(getLang() === 'en' ? 'en-US' : 'pt-BR', { style: 'currency', currency: 'BRL' }).format(Number(item.amount) || 0)} — ${item.description || 'Lançamento'} (${formatAgentDate(item.date)})`);
+        const heading = getLang() === 'en'
+          ? `Done! I registered ${items.length} ${items.length === 1 ? 'transaction' : 'transactions'}${dateText}:`
+          : `Pronto! Registrei ${items.length} ${label}${dateText}:`;
+        return `${heading}\n${rows.join('\n')}`;
+      }
+
+      if (allEvents) {
+        const items = actions.map(action => action.result.item);
+        const heading = getLang() === 'en'
+          ? `Done! I scheduled ${items.length} ${items.length === 1 ? 'event' : 'events'}:`
+          : `Pronto! Agendei ${items.length === 1 ? 'o compromisso' : `${items.length} compromissos`}:`;
+        const rows = items.map(item => `- ${item.title} — ${formatAgentDate(item.date)}${item.time ? ` às ${item.time}` : ''}`);
+        return `${heading}\n${rows.join('\n')}`;
+      }
+
+      const successfulTransactions = successful.filter(({ name, result }) => name === 'create_transaction' && result.item);
+      const descriptions = [];
+      if (successfulTransactions.length) {
+        descriptions.push(`Registrei ${successfulTransactions.length === 1 ? 'o lançamento' : `${successfulTransactions.length} lançamentos`}:`);
+        successfulTransactions.forEach(({ result }) => {
+          const item = result.item;
+          descriptions.push(`- ${new Intl.NumberFormat(getLang() === 'en' ? 'en-US' : 'pt-BR', { style: 'currency', currency: 'BRL' }).format(Number(item.amount) || 0)} — ${item.description || 'Lançamento'} (${formatAgentDate(item.date)})`);
+        });
+      }
+      descriptions.push(...successful.filter(({ name }) => name !== 'create_transaction').map(({ name, result }) => {
+        const item = result.item || {};
+        if (name === 'update_event') return `Atualizei o evento “${item.title || 'evento'}”.`;
+        if (name === 'update_transaction') return `Atualizei o lançamento “${item.description || 'financeiro'}”.`;
+        if (name === 'delete_event') return `Excluí o evento “${result.deleted || result.title || 'evento'}”.`;
+        if (name === 'delete_transaction') return `Excluí o lançamento “${result.deleted || 'financeiro'}”.`;
+        if (name === 'set_item_status') return `Atualizei o status de ${result.kind === 'event' ? 'um evento' : 'um lançamento'}${result.occurrenceDate ? ` em ${formatAgentDate(result.occurrenceDate)}` : ''}.`;
+        if (name === 'set_work_schedule') return `Atualizei sua escala para o ciclo ${result.schedule?.display || ''}.`;
+        if (name === 'add_shopping_cart_item') return 'Adicionei o produto ao carrinho.';
+        if (name === 'remove_shopping_cart_item') return `Removi “${result.removed?.desc || 'o produto'}” do carrinho.`;
+        if (name === 'clear_shopping_cart') return 'Esvaziei o carrinho de compras.';
+        return 'Concluí a alteração solicitada.';
+      }));
+      if (failed.length) descriptions.push(`Não consegui concluir ${failed.length === 1 ? 'uma das alterações' : `${failed.length} alterações`}. Confira os dados e tente novamente.`);
+      if (cancelled.length) descriptions.push('A alteração cancelada não foi aplicada.');
+      if (!descriptions.length) return 'Não consegui confirmar a alteração. Confira os dados no sistema antes de tentar novamente.';
+      return descriptions.join('\n');
+    }
+
     async function runAgentTurn(raw) {
       agentTurnUsedTool = false;
       const user = await getAgentUser();
       await loadAgentData(user);
       const token = await user.getIdToken();
       const messages = [...agentAIConversation.slice(-10), { role: 'user', content: raw }];
+      const executedActions = [];
 
       for (let step = 0; step < 6; step++) {
-        const result = await requestAgentAI(messages, token);
-        if (typeof result.reply === 'string') return result.reply;
+        let result;
+        try {
+          result = await requestAgentAI(messages, token);
+        } catch (error) {
+          if (executedActions.length) return formatAgentMutationResults(executedActions);
+          throw error;
+        }
+        if (typeof result.reply === 'string') {
+          if (executedActions.length) return formatAgentMutationResults(executedActions);
+          if (!isUsableAgentReply(result.reply)) throw new Error('invalid_model_reply');
+          return result.reply.trim();
+        }
         const calls = (result.toolCalls || []).slice(0, 2);
         if (!calls.length) throw new Error('empty_model_response');
         const assistantCalls = calls.map(call => ({
@@ -1224,6 +1375,7 @@
             console.error('[Agente] Falha ao executar ferramenta:', call.name, error);
             toolResult = { ok: false, error: 'operation_failed' };
           }
+          if (agentMutationTools.has(call.name)) executedActions.push({ name: call.name, result: toolResult });
           messages.push({
             role: 'tool',
             tool_call_id: call.id,
@@ -1232,6 +1384,7 @@
           });
         }
       }
+      if (executedActions.length) return formatAgentMutationResults(executedActions);
       throw new Error('too_many_agent_steps');
     }
 

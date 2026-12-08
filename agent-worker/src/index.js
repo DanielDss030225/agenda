@@ -381,7 +381,8 @@ export default {
           parallel_tool_calls: false,
           temperature: 0.2,
           max_completion_tokens: 1400,
-          reasoning_effort: 'medium'
+          reasoning_effort: 'medium',
+          include_reasoning: false
         })
       });
       const result = await groqResponse.json().catch(() => ({}));
@@ -401,7 +402,7 @@ export default {
       }) : [];
       if (toolCalls.length) return json({ toolCalls }, 200, permittedOrigin);
       const reply = assistant?.content;
-      if (typeof reply !== 'string' || !reply.trim()) return json({ error: 'empty_model_response' }, 502, permittedOrigin);
+      if (typeof reply !== 'string' || !reply.trim() || reply.length > 3000) return json({ error: 'invalid_model_response' }, 502, permittedOrigin);
       return json({ reply: reply.trim() }, 200, permittedOrigin);
     } catch (error) {
       console.error('[Groq agent] Request error:', error?.name || 'unknown');
