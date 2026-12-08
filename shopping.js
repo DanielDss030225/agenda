@@ -1214,11 +1214,10 @@
     click();
     K.busy = true; K.error = '';
     renderCheck();
-    const items = itemsArr().map(i => ({ id: i.id, desc: i.desc, unit: i.unit || 'un' }));
     try {
       // Uma foto por pedido, em paralelo: cada leitura fica menor e mais precisa
       const settled = await Promise.allSettled(K.photos.map(image =>
-        callWorker('/receipt', { images: [image], items }, CHECK_TIMEOUT_MS)));
+        callWorker('/receipt', { images: [image] }, CHECK_TIMEOUT_MS)));
       const parts = [];
       let failed = 0;
       let firstErr = null;
@@ -1234,6 +1233,10 @@
       console.info('[Conferir compra] leitura por foto:', parts.map(p => p.debug), 'fotos com falha:', failed);
       if (!parts.length) throw firstErr || scanError('ai_failed');
       const merged = mergeReceiptParts(parts);
+      if (merged.lines.length) {
+        setCheckBusyText(t('shop_check_matching'));
+        await linkReceiptLines(merged.lines, itemsArr());
+      }
       if (!merged.lines.length) {
         K.error = t(parts.every(p => p.notReceipt) ? 'shop_check_not_receipt' : 'shop_check_nothing');
       } else {
@@ -1314,33 +1317,124 @@
     return { qty, paid, discount, unit, unitPrice, verified, desc: ls.map(l => l.desc).join(' + ') };
   }
 
+  // ---------- ligar itens da nota aos produtos lançados ----------
+  // Abreviações comuns em cupons fiscais (usado quando a IA não liga um item)
+  const RECEIPT_ABBR = {
+    lte: 'leite', cond: 'condensado', lv: 'longa vida', int: 'integral', desn: 'desnatado', fer: 'fermentado',
+    sab: 'sabonete sabao', beb: 'bebida', lac: 'lactea', refr: 'refrigerante', ref: 'refrigerante', iog: 'iogurte',
+    qjo: 'queijo', muss: 'mussarela', parm: 'parmesao', ral: 'ralado', cr: 'creme', dent: 'dental',
+    far: 'farinha', faro: 'farofa', az: 'azeite', vde: 'verde', mac: 'macarrao', inst: 'instantaneo',
+    desod: 'desodorante', amac: 'amaciante', limp: 'limpador', desinf: 'desinfetante', ag: 'agua',
+    sanit: 'sanitaria', hig: 'higienico', toal: 'toalha', pap: 'papel', alum: 'aluminio', mant: 'manteiga',
+    marg: 'margarina', req: 'requeijao', bat: 'batata', tor: 'torrada', mol: 'molho', ferm: 'fermento',
+    nect: 'nectar suco', espon: 'esponja', det: 'detergente', bicarb: 'bicarbonato', inset: 'inseticida',
+    fgo: 'frango', tilap: 'tilapia', fatiad: 'fatiado', cong: 'congelado', franc: 'frances', p: 'papel'
+  };
+  const MATCH_STOP = new Set(['de', 'da', 'do', 'das', 'dos', 'com', 'sem', 'para', 'e', 'em', 'tipo']);
+  const listTokens = (s) => normDesc(s).split(' ')
+    .filter(w => w.length >= 3 && !MATCH_STOP.has(w) && !/^\d/.test(w))
+    .map(w => (w.length > 4 && w.endsWith('s') ? w.slice(0, -1) : w));
+  // Abreviações de duas palavras que mudam o sentido (antes das de uma palavra)
+  const RECEIPT_PAIRS = [
+    [/\baz vde\b/g, 'azeitona verde'], [/\baz pta\b/g, 'azeitona preta'], [/\bp hig\b/g, 'papel higienico'],
+    [/\btoal pap\b/g, 'papel toalha'], [/\bag sanit\b/g, 'agua sanitaria'], [/\bcr dent\b/g, 'creme dental'],
+    [/\bcr lte\b/g, 'creme de leite'], [/\blava roupa\b/g, 'lava roupa sabao liquido'], [/\bpao franc\b/g, 'pao frances']
+  ];
+  const receiptTokens = (s) => {
+    const out = [];
+    let text = normDesc(s);
+    RECEIPT_PAIRS.forEach(([re, full]) => { text = text.replace(re, full); });
+    text.split(' ').forEach(w => {
+      if (!w || /^\d/.test(w)) return;
+      out.push(w);
+      if (RECEIPT_ABBR[w]) RECEIPT_ABBR[w].split(' ').forEach(x => out.push(x));
+    });
+    return out;
+  };
+  const tokenHit = (t, words) => words.some(w => w === t ||
+    (Math.min(w.length, t.length) >= 3 && (w.startsWith(t) || t.startsWith(w))));
+
+  // Produto da lista cujo nome inteiro aparece no item da nota (o mais específico ganha)
+  function localMatch(desc, items, minTokens) {
+    const words = receiptTokens(desc);
+    let best = null;
+    items.forEach(it => {
+      const toks = listTokens(it.desc);
+      if (toks.length < minTokens || !toks.every(t => tokenHit(t, words))) return;
+      if (!best || toks.length > best.n) best = { id: it.id, n: toks.length, tie: false };
+      else if (toks.length === best.n) best.tie = true;
+    });
+    return best && !best.tie ? best.id : null;
+  }
+
+  // A IA liga as descrições (uma vez cada) aos produtos; o dicionário local completa o que faltar
+  async function linkReceiptLines(lines, items) {
+    const uniq = [];
+    const index = new Map();
+    lines.forEach(l => {
+      const k = normDesc(l.desc);
+      if (!index.has(k)) { index.set(k, uniq.length); uniq.push(l.desc); }
+    });
+    let ai = null;
+    try {
+      const r = await callWorker('/match', { lines: uniq, items: items.map(i => ({ id: i.id, desc: i.desc, unit: i.unit || 'un' })) }, 45000);
+      if (Array.isArray(r.matches)) ai = r.matches;
+    } catch (err) {
+      console.warn('[Conferir compra] ligação pela IA falhou; usando só o dicionário local:', err);
+    }
+    const ids = new Set(items.map(i => i.id));
+    const byDesc = uniq.map((desc, n) => {
+      const fromAi = ai && ids.has(ai[n]) ? ai[n] : null;
+      // Sem IA: aceita nome com 1+ palavra; com IA dizendo "nenhum": só nomes bem específicos (2+ palavras)
+      return fromAi || localMatch(desc, items, ai ? 2 : 1);
+    });
+    lines.forEach(l => { l.match = byDesc[index.get(normDesc(l.desc))] || null; });
+  }
+
+  // ---------- divergências ----------
+  // Só interessa ao usuário: (1) item da nota que ele não lançou (produto inteiro ou unidades
+  // a mais) e (2) preço diferente do lançado. Descrição diferente nunca é divergência, e
+  // produto lançado que não aparece na nota não é avisado.
   function computeCheck() {
     const R = K.result;
     const items = itemsArr();
     const byId = new Map(items.map(i => [i.id, i]));
     const groups = new Map();
-    const extra = [];
+    const extraGroups = new Map();
     R.lines.forEach(l => {
       if (l.match && byId.has(l.match)) {
         if (!groups.has(l.match)) groups.set(l.match, []);
         groups.get(l.match).push(l);
-      } else extra.push(l);
+      } else {
+        const r1 = receiptFigures([l]);
+        const k = `${normDesc(l.desc)}|${r1.unit}|${r1.unitPrice}`;
+        if (!extraGroups.has(k)) extraGroups.set(k, []);
+        extraGroups.get(k).push(l);
+      }
     });
     const all = [];
     const ok = [];
     items.forEach(it => {
       const ls = groups.get(it.id);
-      if (!ls) { all.push({ key: 'miss:' + it.id, type: 'missing', item: it }); return; }
+      if (!ls) return; // lançado mas não está na nota: não avisa
       const r = receiptFigures(ls);
       const unit = it.unit || 'un';
-      const qtyDiff = Math.abs(r.qty - (+it.qty || 0)) > 0.0005 || r.unit !== unit;
-      // Diferença de centavos por arredondamento (produto pesado) não conta
-      const priceDiff = Math.abs(r.unitPrice - round2(it.unitPrice)) >= 0.01 &&
-        Math.abs(round2((+it.unitPrice || 0) * r.qty) - r.paid) > 0.02;
-      if (qtyDiff || priceDiff) all.push({ key: 'item:' + it.id, type: 'diff', item: it, r, qtyDiff, priceDiff });
+      const sameUnit = r.unit === unit;
+      let priceDiff, moreQty;
+      if (sameUnit) {
+        // centavos de arredondamento em produto pesado não contam
+        priceDiff = Math.abs(r.unitPrice - round2(it.unitPrice)) >= 0.01 &&
+          Math.abs(round2((+it.unitPrice || 0) * r.qty) - r.paid) > 0.02;
+        moreQty = r.qty - (+it.qty || 0) > 0.0005;
+      } else {
+        // lançou por unidade e a nota cobrou por kg (ou o contrário): compara o valor pago
+        priceDiff = Math.abs(lineTotal(it) - r.paid) > 0.02;
+        moreQty = false;
+      }
+      if (priceDiff || moreQty) all.push({ key: 'item:' + it.id, type: 'diff', item: it, r, priceDiff, moreQty, sameUnit });
       else ok.push({ item: it, r });
     });
-    extra.forEach(l => all.push({ key: 'extra:' + l.n, type: 'extra', line: l, r: receiptFigures([l]) }));
+    extraGroups.forEach((ls, k) => all.push({ key: 'extra:' + k, type: 'extra', lines: ls, line: ls[0], r: receiptFigures(ls) }));
     const diffs = all.filter(d => !K.ignored.has(d.key));
     return { diffs, ok, ignored: all.length - diffs.length };
   }
@@ -1348,12 +1442,18 @@
   const niceDesc = (s) => String(s || '').toLowerCase().replace(/(^|\s)\S/g, c => c.toUpperCase()).slice(0, 60);
 
   function fixDiff(d) {
-    if (d.type === 'missing') removeItem(d.item.id);
-    else if (d.type === 'diff') updateItem(d.item.id, { qty: d.r.qty, unit: d.r.unit, unitPrice: d.r.unitPrice });
-    else if (d.type === 'extra') {
+    if (d.type === 'extra') {
       const id = addItem({ desc: niceDesc(d.line.desc), unitPrice: d.r.unitPrice, qty: d.r.qty, unit: d.r.unit });
-      if (id) d.line.match = id;
+      if (id) d.lines.forEach(l => { l.match = id; });
+      return;
     }
+    const patch = {};
+    if (!d.sameUnit) Object.assign(patch, { qty: d.r.qty, unit: d.r.unit, unitPrice: d.r.unitPrice });
+    else {
+      if (d.priceDiff) patch.unitPrice = d.r.unitPrice;
+      if (d.moreQty) patch.qty = d.r.qty;
+    }
+    updateItem(d.item.id, patch);
   }
 
   function qtyPrice(qty, unit, price) {
@@ -1361,29 +1461,27 @@
   }
 
   function checkCard(d) {
-    let tag, cls, title, sub, compare = '', action;
-    if (d.type === 'missing') {
-      tag = t('shop_check_tag_missing'); cls = 'missing';
-      title = esc(d.item.desc);
-      sub = esc(t('shop_check_missing_hint'));
-      compare = `<div class="check-compare"><div><span>${esc(t('shop_check_on_list'))}</span><strong>${qtyPrice(d.item.qty, d.item.unit || 'un', d.item.unitPrice)}</strong><em>${money(lineTotal(d.item))}</em></div></div>`;
-      action = t('shop_check_remove');
-    } else if (d.type === 'extra') {
+    let tag, cls, title, sub, compare, action;
+    if (d.type === 'extra') {
       tag = t('shop_check_tag_extra'); cls = 'extra';
       title = esc(niceDesc(d.line.desc));
       sub = esc(t('shop_check_extra_hint'));
       compare = `<div class="check-compare"><div class="is-receipt"><span>${esc(t('shop_check_on_receipt'))}</span><strong>${qtyPrice(d.r.qty, d.r.unit, d.r.unitPrice)}</strong><em>${money(d.r.paid)}</em></div></div>`;
       action = t('shop_check_add');
     } else {
-      tag = t(d.qtyDiff && d.priceDiff ? 'shop_check_tag_both' : d.qtyDiff ? 'shop_check_tag_qty' : 'shop_check_tag_price'); cls = 'diff';
+      const unit = d.item.unit || 'un';
+      cls = 'diff';
+      tag = t(d.priceDiff && d.moreQty ? 'shop_check_tag_both' : d.priceDiff ? 'shop_check_tag_price' : 'shop_check_tag_qty');
       title = esc(d.item.desc);
-      sub = esc(t('shop_check_as', { desc: d.r.desc }));
+      const missingQty = d.moreQty ? round3(d.r.qty - (+d.item.qty || 0)) : 0;
+      sub = esc(t('shop_check_as', { desc: d.r.desc })) +
+        (d.moreQty ? `<br><b>${esc(t('shop_check_more_qty', { n: fmtQty(missingQty, unit), unit }))}</b>` : '');
       const disc = d.r.discount > 0 ? `<small>${esc(t('shop_check_discount', { v: money(d.r.discount) }))}</small>` : '';
       compare = `<div class="check-compare">
-          <div><span>${esc(t('shop_check_on_list'))}</span><strong>${qtyPrice(d.item.qty, d.item.unit || 'un', d.item.unitPrice)}</strong><em>${money(lineTotal(d.item))}</em></div>
+          <div><span>${esc(t('shop_check_on_list'))}</span><strong>${qtyPrice(d.item.qty, unit, d.item.unitPrice)}</strong><em>${money(lineTotal(d.item))}</em></div>
           <div class="is-receipt"><span>${esc(t('shop_check_on_receipt'))}</span><strong>${qtyPrice(d.r.qty, d.r.unit, d.r.unitPrice)}</strong><em>${money(d.r.paid)}</em>${disc}</div>
         </div>`;
-      action = t('shop_check_use_receipt');
+      action = t(d.priceDiff && d.moreQty ? 'shop_check_use_receipt' : d.priceDiff ? 'shop_check_use_price' : 'shop_check_use_qty');
     }
     return `<div class="check-card check-card-${cls}">
         <span class="check-tag">${esc(tag)}</span>
@@ -1398,11 +1496,13 @@
       </div>`;
   }
 
+  function setCheckBusyText(text) { const el = $id('check-busy-text'); if (el) el.textContent = text; }
+
   function renderCheck() {
     const body = $id('cart-check-body');
     if (!body) return;
     if (K.busy) {
-      body.innerHTML = `<div class="check-busy"><div class="check-spinner"></div><strong>${esc(t('shop_check_reading'))}</strong><span>${esc(t('shop_check_reading_hint'))}</span></div>`;
+      body.innerHTML = `<div class="check-busy"><div class="check-spinner"></div><strong id="check-busy-text">${esc(t('shop_check_reading'))}</strong><span>${esc(t('shop_check_reading_hint'))}</span></div>`;
       return;
     }
     if (!K.result) {
