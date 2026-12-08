@@ -1130,6 +1130,39 @@
   function init() {
     if (!$id('modal-cart')) return;
 
+    const scannerModal = $id('modal-scanner');
+    const scanner = scannerModal?.querySelector('.scanner');
+    const updateScannerKeyboardLayout = () => {
+      if (!scannerModal || !scanner) return;
+      const viewport = window.visualViewport;
+      if (viewport) {
+        scannerModal.style.setProperty('--scanner-vv-height', `${Math.round(viewport.height)}px`);
+        scannerModal.style.setProperty('--scanner-vv-top', `${Math.round(viewport.offsetTop)}px`);
+      }
+      const active = document.activeElement;
+      const scannerInputFocused = !$id('scanner-sheet').classList.contains('hidden') &&
+        active && active.matches('#scanner-form input, #scanner-form textarea, #scanner-form select');
+      scannerModal.classList.toggle('scanner-keyboard-open', !!scannerInputFocused);
+      scanner.classList.toggle('keyboard-open', !!scannerInputFocused);
+    };
+    let scannerFocusoutTimer = null;
+    document.addEventListener('focusin', (event) => {
+      if (event.target?.matches('#scanner-form input, #scanner-form textarea, #scanner-form select')) {
+        clearTimeout(scannerFocusoutTimer);
+        updateScannerKeyboardLayout();
+      }
+    });
+    document.addEventListener('focusout', (event) => {
+      if (event.target?.matches('#scanner-form input, #scanner-form textarea, #scanner-form select')) {
+        clearTimeout(scannerFocusoutTimer);
+        scannerFocusoutTimer = setTimeout(updateScannerKeyboardLayout, 250);
+      }
+    });
+    if (window.visualViewport) {
+      window.visualViewport.addEventListener('resize', updateScannerKeyboardLayout);
+      window.visualViewport.addEventListener('scroll', updateScannerKeyboardLayout);
+    }
+
     buildItemForm($id('cart-item-form'), 'ci', false);
     buildItemForm($id('scanner-form'), 'sc', true);
 
