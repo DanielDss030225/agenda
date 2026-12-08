@@ -201,7 +201,7 @@
           <div><span>${esc(t('rw_total_earned'))}</span><b>${money(d.earnedCents)}</b></div>
         </div>
         <button type="button" class="btn pf-withdraw-btn" data-act="withdraw" ${canWithdraw ? '' : 'disabled'}>
-          <span class="material-symbols-outlined">pix</span><span>${esc(t('rw_withdraw_btn'))}</span>
+         <span>${esc(t('rw_withdraw_btn'))}</span>
         </button>
         <small class="pf-wallet-hint">${esc(withdrawHint)}</small>
       </section>
