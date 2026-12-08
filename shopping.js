@@ -53,6 +53,8 @@
   let purchaseEditSession = null;
   let scannerHistoryEntry = false;
   let scannerSheetHistoryEntry = false;
+  let scannerKeyboardPinned = false;
+  let scannerKeyboardBaselineHeight = 0;
   let cartHistoryEntry = false;
   let cartCloseConfirmationActive = false;
   let skipNextShoppingPop = false;
@@ -994,16 +996,22 @@
       unit: r.unit || (h && h.unit) || 'un'
     });
     renderPriceOptions(r.options || null);
+    scannerKeyboardPinned = true;
+    scannerKeyboardBaselineHeight = Math.max(window.innerHeight, window.visualViewport?.height || 0);
+    const descInput = $id('sc-desc');
+    descInput?.setAttribute('inputmode', 'text');
     sheet.classList.remove('hidden');
     if (wasHidden && !scannerSheetHistoryEntry) {
       scannerSheetHistoryEntry = pushShoppingHistory('scanner-product');
     }
     document.querySelector('#modal-scanner .scanner').classList.add('sheet-open');
-    // Foco no primeiro campo que falta (com opções, o usuário escolhe tocando)
+    // Mantém a descrição editável e abre o teclado enquanto a conferência estiver aberta.
     setTimeout(() => {
-      if (r.options) return;
-      if (!r.desc && r.price == null) $id('sc-desc').focus();
-      else if (r.price == null) $id('sc-price').focus();
+      if (scannerKeyboardPinned && !sheet.classList.contains('hidden')) {
+        descInput?.focus({ preventScroll: true });
+        try { window.navigator.virtualKeyboard?.show(); } catch (error) { /* navegador sem suporte */ }
+        descInput?.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+      }
     }, 250);
   }
 
@@ -1043,9 +1051,11 @@
 
   function hideSheet(fromHistory = false) {
     const wasOpen = !$id('scanner-sheet')?.classList.contains('hidden');
+    scannerKeyboardPinned = false;
     if ($id('scanner-price-options')) renderPriceOptions(null);
     $id('scanner-sheet')?.classList.add('hidden');
     document.querySelector('#modal-scanner .scanner')?.classList.remove('sheet-open');
+    try { window.navigator.virtualKeyboard?.hide(); } catch (error) { /* navegador sem suporte */ }
     if (document.activeElement && document.activeElement.blur) document.activeElement.blur();
     if (wasOpen && scannerSheetHistoryEntry) {
       scannerSheetHistoryEntry = false;
@@ -1132,6 +1142,15 @@
 
     const scannerModal = $id('modal-scanner');
     const scanner = scannerModal?.querySelector('.scanner');
+    let scannerLastFocusedInput = null;
+    let scannerKeyboardWasVisible = false;
+    let scannerKeyboardReopenPending = false;
+    const requestScannerKeyboard = () => {
+      const input = scannerLastFocusedInput || $id('sc-desc');
+      if (!input || !scannerKeyboardPinned || $id('scanner-sheet').classList.contains('hidden')) return;
+      input.focus({ preventScroll: true });
+      try { window.navigator.virtualKeyboard?.show(); } catch (error) { /* navegador sem suporte */ }
+    };
     const updateScannerKeyboardLayout = () => {
       if (!scannerModal || !scanner) return;
       const viewport = window.visualViewport;
@@ -1139,23 +1158,50 @@
         scannerModal.style.setProperty('--scanner-vv-height', `${Math.round(viewport.height)}px`);
         scannerModal.style.setProperty('--scanner-vv-top', `${Math.round(viewport.offsetTop)}px`);
       }
-      const active = document.activeElement;
-      const scannerInputFocused = !$id('scanner-sheet').classList.contains('hidden') &&
-        active && active.matches('#scanner-form input, #scanner-form textarea, #scanner-form select');
-      scannerModal.classList.toggle('scanner-keyboard-open', !!scannerInputFocused);
-      scanner.classList.toggle('keyboard-open', !!scannerInputFocused);
+      const sheetOpen = !$id('scanner-sheet').classList.contains('hidden');
+      const shouldPinKeyboard = sheetOpen && scannerKeyboardPinned;
+      const visibleHeight = viewport?.height || window.innerHeight;
+      const keyboardVisible = !!viewport && (window.innerHeight - viewport.height > 100 ||
+        (scannerKeyboardBaselineHeight > 0 && visibleHeight < scannerKeyboardBaselineHeight - 100));
+      if (shouldPinKeyboard && !keyboardVisible) {
+        scannerKeyboardBaselineHeight = Math.max(scannerKeyboardBaselineHeight, window.innerHeight, visibleHeight);
+      }
+      scannerModal.classList.toggle('scanner-keyboard-open', shouldPinKeyboard);
+      scanner.classList.toggle('keyboard-open', shouldPinKeyboard);
+
+      // Se o sistema dispensar o teclado por uma mudança de viewport, tente restaurar o foco.
+      // O navegador pode impedir essa reabertura se o usuário dispensou o teclado manualmente.
+      if (shouldPinKeyboard && scannerKeyboardWasVisible && !keyboardVisible && !scannerKeyboardReopenPending) {
+        scannerKeyboardReopenPending = true;
+        setTimeout(() => {
+          requestScannerKeyboard();
+          scannerKeyboardReopenPending = false;
+        }, 80);
+      }
+      if (keyboardVisible) scannerKeyboardReopenPending = false;
+      scannerKeyboardWasVisible = keyboardVisible;
     };
     let scannerFocusoutTimer = null;
     document.addEventListener('focusin', (event) => {
       if (event.target?.matches('#scanner-form input, #scanner-form textarea, #scanner-form select')) {
         clearTimeout(scannerFocusoutTimer);
+        scannerLastFocusedInput = event.target;
+        if (scannerKeyboardPinned) {
+          try { window.navigator.virtualKeyboard?.show(); } catch (error) { /* navegador sem suporte */ }
+        }
         updateScannerKeyboardLayout();
       }
     });
     document.addEventListener('focusout', (event) => {
       if (event.target?.matches('#scanner-form input, #scanner-form textarea, #scanner-form select')) {
         clearTimeout(scannerFocusoutTimer);
-        scannerFocusoutTimer = setTimeout(updateScannerKeyboardLayout, 250);
+        scannerFocusoutTimer = setTimeout(() => {
+          if (scannerKeyboardPinned && !$id('scanner-sheet').classList.contains('hidden') &&
+              !document.activeElement?.matches('#scanner-form input, #scanner-form textarea, #scanner-form select')) {
+            requestScannerKeyboard();
+          }
+          updateScannerKeyboardLayout();
+        }, 180);
       }
     });
     if (window.visualViewport) {

@@ -2723,8 +2723,8 @@ h1, h2, h3, h4,
   #modal-scanner .scanner.keyboard-open .scanner-sheet {
     display: flex;
     flex-direction: column;
-    height: min(620px, calc(100% - 64px));
-    max-height: calc(100% - 64px);
+    height: 95%;
+    max-height: 95%;
     overflow: hidden;
     padding-bottom: calc(8px + env(safe-area-inset-bottom, 0px));
   }
