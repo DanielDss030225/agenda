@@ -1204,6 +1204,26 @@
         }, 180);
       }
     });
+    // Teclado sempre aberto na conferência: tocar fora dos campos (botões, unidade, +/-,
+    // área vazia) NÃO tira o foco do campo, então o teclado não fecha. O clique continua valendo.
+    const isScannerField = (el) => !!el?.matches?.('#scanner-form input, #scanner-form textarea, #scanner-form select');
+    const scannerSheetPinned = () => scannerKeyboardPinned && !$id('scanner-sheet').classList.contains('hidden');
+    const keepScannerFocus = (event) => {
+      if (!scannerSheetPinned() || isScannerField(event.target)) return;
+      event.preventDefault();
+    };
+    scannerModal?.addEventListener('pointerdown', keepScannerFocus);
+    scannerModal?.addEventListener('mousedown', keepScannerFocus);
+    // Se o usuário fechou o teclado (seta do teclado), qualquer toque no painel o reabre.
+    scannerModal?.addEventListener('click', (event) => {
+      if (!scannerSheetPinned() || isScannerField(event.target) || scannerKeyboardWasVisible) return;
+      const input = (isScannerField(document.activeElement) && document.activeElement) ||
+        scannerLastFocusedInput || $id('sc-desc');
+      if (!input) return;
+      input.blur();
+      input.focus({ preventScroll: true });
+      try { window.navigator.virtualKeyboard?.show(); } catch (error) { /* navegador sem suporte */ }
+    });
     if (window.visualViewport) {
       window.visualViewport.addEventListener('resize', updateScannerKeyboardLayout);
       window.visualViewport.addEventListener('scroll', updateScannerKeyboardLayout);
