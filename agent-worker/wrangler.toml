@@ -1,0 +1,7 @@
+name = "agenda-ai"
+main = "src/index.js"
+compatibility_date = "2026-12-08"
+
+[vars]
+FIREBASE_WEB_API_KEY = "AIzaSyASa8uMK4O1U_bQC5Ykl-OflJttFSJFNnM"
+ALLOWED_ORIGINS = "https://www.agenda.viewgo.com.br,https://agenda.viewgo.com.br,http://localhost:5173,http://127.0.0.1:5173"

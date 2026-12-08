@@ -1237,6 +1237,79 @@
     }
   }
 
+  // Operações limitadas para o agente: usam a mesma validação e persistência do carrinho.
+  async function agentListItems() {
+    start();
+    const ref = cartRef();
+    if (!ref) return [];
+    const snapshot = await ref.once('value');
+    const data = snapshot.val() || {};
+    C.items = data.items || {};
+    C.budget = Number(data.budget) || 0;
+    renderAll();
+    return itemsArr().map(item => ({
+      id: item.id,
+      desc: String(item.desc || ''),
+      unitPrice: round2(item.unitPrice),
+      qty: round3(item.qty),
+      unit: item.unit || 'un',
+      subtotal: lineTotal(item)
+    }));
+  }
+
+  async function agentAddItem(item) {
+    start();
+    const ref = cartRef();
+    const desc = String(item?.desc || '').trim().replace(/\s+/g, ' ').slice(0, 60);
+    const unitPrice = Number(item?.unitPrice);
+    const qty = Number(item?.qty);
+    const unit = item?.unit === 'kg' ? 'kg' : 'un';
+    if (!ref || !desc || !Number.isFinite(unitPrice) || unitPrice <= 0 || !Number.isFinite(qty) || qty <= 0) {
+      return { ok: false, error: 'description_positive_price_and_quantity_required' };
+    }
+    const snapshot = await ref.once('value');
+    C.items = snapshot.val()?.items || {};
+    const normalized = { desc, unitPrice: round2(unitPrice), qty: round3(qty), unit };
+    const key = normDesc(desc);
+    const duplicate = itemsArr().find(existing => normDesc(existing.desc) === key && round2(existing.unitPrice) === normalized.unitPrice && (existing.unit || 'un') === unit);
+    if (duplicate) {
+      const updatedQty = round3((Number(duplicate.qty) || 0) + normalized.qty);
+      await ref.child(`items/${duplicate.id}/qty`).set(updatedQty);
+      C.items[duplicate.id].qty = updatedQty;
+    } else {
+      const id = newId();
+      const data = { ...normalized, createdAt: Date.now() };
+      await ref.child(`items/${id}`).set(data);
+      C.items[id] = data;
+    }
+    renderAll();
+    remember(normalized);
+    const items = await agentListItems();
+    return { ok: true, items, total: cartTotal() };
+  }
+
+  async function agentRemoveItem(id) {
+    start();
+    if (!C.ref) return { ok: false, error: 'cart_unavailable' };
+    const snapshot = await C.ref.once('value');
+    C.items = snapshot.val()?.items || {};
+    if (!C.items[id]) return { ok: false, error: 'cart_item_not_found' };
+    const removed = { id, desc: C.items[id].desc };
+    delete C.items[id];
+    await C.ref.child(`items/${id}`).remove();
+    renderAll();
+    return { ok: true, removed, items: await agentListItems(), total: cartTotal() };
+  }
+
+  async function agentClearCart() {
+    start();
+    if (!C.ref) return { ok: false, error: 'cart_unavailable' };
+    await C.ref.child('items').remove();
+    C.items = {};
+    renderAll();
+    return { ok: true, total: 0 };
+  }
+
   // API usada pelo app.js
   window.Shopping = {
     start,
@@ -1245,6 +1318,10 @@
     openScanner,
     reopenPurchase,
     renderPurchaseItems,
+    agentListItems,
+    agentAddItem,
+    agentRemoveItem,
+    agentClearCart,
     handlesSystemBack: () =>
       !$id('modal-scanner').classList.contains('hidden') ||
       !$id('modal-cart').classList.contains('hidden') ||

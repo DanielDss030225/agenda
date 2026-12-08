@@ -2224,11 +2224,38 @@ function setView(mode) {
 }
 
 window.addEventListener('message', (event) => {
-  if (event.source !== $('meuIframe')?.contentWindow || event.data?.type !== 'viewgo-agent-back-home') return;
-  S.currentDate = new Date();
-  setView('month');
-  refreshCalendar();
+  if (event.source !== $('meuIframe')?.contentWindow) return;
+  if (event.data?.type === 'viewgo-agent-shopping') {
+    const { requestId, action, payload } = event.data;
+    const replyToAgent = async () => {
+      let result;
+      try {
+        if (!requestId || !window.Shopping) throw new Error('shopping_unavailable');
+        if (action === 'list') result = { ok: true, items: await window.Shopping.agentListItems() };
+        else if (action === 'add') result = await window.Shopping.agentAddItem(payload || {});
+        else if (action === 'remove') result = await window.Shopping.agentRemoveItem(String(payload?.id || ''));
+        else if (action === 'clear') result = await window.Shopping.agentClearCart();
+        else throw new Error('invalid_shopping_action');
+      } catch (error) {
+        result = { ok: false, error: error?.message || 'shopping_operation_failed' };
+      }
+      event.source.postMessage({ type: 'viewgo-agent-shopping-result', requestId, result }, '*');
+    };
+    replyToAgent();
+    return;
+  }
+  if (event.data?.type === 'viewgo-agent-back-home') {
+    S.currentDate = new Date();
+    setView('month');
+    refreshCalendar();
+    toggleSideMenu(false);
+    return;
+  }
+  if (event.data?.type !== 'viewgo-agent-navigate') return;
   toggleSideMenu(false);
+  if (['month', 'week', 'year'].includes(event.data.destination)) setView(event.data.destination);
+  else if (event.data.destination === 'finances') openFinances();
+  else if (event.data.destination === 'shopping_cart') window.Shopping?.openCart();
 });
 
 function escHtml(s) {

@@ -466,6 +466,7 @@
     const AGENT_AI_API_URL = String(window.AGENDA_AGENT_API_URL || 'https://agenda-ai.viewgoagenda.workers.dev').replace(/\/+$/, '');
     const agentAIConversation = [];
     let sendingMessage = false;
+    let agentTurnUsedTool = false;
 
     // =========================================
     // DETECÇÃO DE TECLADO MOBILE (Robusto)
@@ -535,30 +536,26 @@
 
       try {
         await new Promise(resolve => setTimeout(resolve, 350));
-        let response = processInput(raw);
-        const usedAI = !response;
-        if (usedAI) {
-          response = await requestAgentAI(raw);
-          agentAIConversation.push({ role: 'user', content: raw }, { role: 'assistant', content: response });
-          if (agentAIConversation.length > 12) agentAIConversation.splice(0, agentAIConversation.length - 12);
-        }
+        const response = await runAgentTurn(raw);
+        agentAIConversation.push({ role: 'user', content: raw }, { role: 'assistant', content: response });
+        if (agentAIConversation.length > 12) agentAIConversation.splice(0, agentAIConversation.length - 12);
         thinking.remove();
-        if (usedAI) addPlainMsg(response, 'bot');
-        else addMsg(response, 'bot');
+        addPlainMsg(response, 'bot');
       } catch (err) {
         console.error('[Agente] Falha ao consultar IA Groq:', err);
         thinking.remove();
-        addPlainMsg(getLang() === 'en'
-          ? 'I could not reach the AI right now. Please try again in a moment, or ask me to check your schedule or add an event.'
-          : 'Não consegui acessar a IA agora. Tente novamente em instantes ou peça para consultar sua escala ou agendar um evento.', 'bot');
+        const localResponse = agentTurnUsedTool ? null : processInput(raw);
+        if (localResponse) addMsg(localResponse, 'bot');
+        else addPlainMsg(getLang() === 'en'
+            ? (agentTurnUsedTool ? 'The operation may already have been applied, but I could not confirm the result. Check your agenda before trying again.' : 'I could not reach the AI right now. Please try again in a moment.')
+            : (agentTurnUsedTool ? 'A ação pode já ter sido aplicada, mas não consegui confirmar o resultado. Confira a agenda antes de tentar novamente.' : 'Não consegui acessar a IA agora. Tente novamente em instantes.'), 'bot');
       } finally {
         sendingMessage = false;
         if (sendBtn) sendBtn.disabled = false;
       }
     }
 
-    async function requestAgentAI(message) {
-      if (navigator.onLine === false) throw new Error('offline');
+    async function getAgentUser() {
       const auth = firebase.auth();
       let user = auth.currentUser;
       if (!user) {
@@ -573,22 +570,519 @@
         });
       }
       if (!user) throw new Error('unauthorized');
+      S.currentUser = user.uid;
+      return user;
+    }
 
-      const token = await user.getIdToken();
+    async function loadAgentData(user) {
+      const root = db.ref(`users/${user.uid}`);
+      const [eventsSnap, transactionsSnap, scaleSnap] = await Promise.all([
+        root.child('events').once('value'),
+        root.child('transactions').once('value'),
+        root.child('scale').once('value')
+      ]);
+      const eventData = eventsSnap.val() || {};
+      const transactionData = transactionsSnap.val() || {};
+      S.events = Object.entries(eventData).map(([id, item]) => ({ ...(item || {}), id }));
+      S.transactions = Object.entries(transactionData).map(([id, item]) => ({ ...(item || {}), id }));
+      S.userScale = scaleSnap.val() || null;
+    }
+
+    function validAgentDate(value) {
+      if (typeof value !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(value)) return false;
+      const [year, month, day] = value.split('-').map(Number);
+      const date = new Date(year, month - 1, day);
+      return date.getFullYear() === year && date.getMonth() === month - 1 && date.getDate() === day;
+    }
+
+    function normalizeAgentText(value) {
+      return String(value || '').toLocaleLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').trim();
+    }
+
+    function summarizeAgentItem(item, kind) {
+      if (kind === 'event') {
+        return {
+          id: item.id,
+          title: String(item.title || ''),
+          date: item.date || '',
+          time: item.time || '',
+          description: String(item.description || '').slice(0, 300),
+          category: item.category || 'evento',
+          completed: !!item.completed,
+          recurrence: item.recurrence || 'none',
+          endDate: item.endDate || null
+        };
+      }
+      return {
+        id: item.id,
+        type: item.type || 'expense',
+        description: String(item.desc || ''),
+        amount: Number(item.amount) || 0,
+        date: item.date || '',
+        recurrence: item.recurrence || 'none',
+        installments: Number(item.installments) || 0,
+        fifthBizDay: !!item.fifthBizDay,
+        checked: !!item.checked,
+        linkedId: item.linkedId || null
+      };
+    }
+
+    function inAgentDateRange(item, dateFrom, dateTo) {
+      return (!dateFrom || item.date >= dateFrom) && (!dateTo || item.date <= dateTo);
+    }
+
+    function getAgentOccurrences(item, kind, dateFrom, dateTo) {
+      if (!dateFrom && !dateTo) return [{ ...item, occurrenceDate: item.date }];
+      const startWindow = dateFrom || item.date;
+      const endWindow = dateTo || dateFrom || item.date;
+      const dates = agentDateRange(startWindow, endWindow);
+      const start = new Date(`${item.date}T12:00:00`);
+      if (!validAgentDate(item.date)) return [];
+      const recurrence = item.recurrence || 'none';
+      const results = [];
+
+      for (const dateString of dates) {
+        const target = new Date(`${dateString}T12:00:00`);
+        const diffDays = Math.round((target - start) / 86400000);
+        let occurrence = false;
+        let installment = 0;
+        if (recurrence === 'none') occurrence = dateString === item.date;
+        else if (recurrence === 'periodo' && kind === 'event') {
+          occurrence = target >= start && !!item.endDate && target <= new Date(`${item.endDate}T12:00:00`);
+        } else if (target >= start) {
+          if (recurrence === 'daily') { occurrence = true; installment = diffDays + 1; }
+          else if (recurrence === 'weekly') { occurrence = diffDays % 7 === 0; installment = Math.floor(diffDays / 7) + 1; }
+          else if (recurrence === 'monthly') {
+            const monthDiff = (target.getFullYear() - start.getFullYear()) * 12 + target.getMonth() - start.getMonth();
+            const dueDay = item.fifthBizDay ? null : (kind === 'transaction' ? Math.min(start.getDate(), new Date(target.getFullYear(), target.getMonth() + 1, 0).getDate()) : start.getDate());
+            occurrence = item.fifthBizDay ? isAgentFifthBusinessDay(target) : target.getDate() === dueDay;
+            installment = monthDiff + 1;
+          } else if (recurrence === 'yearly') {
+            const yearDiff = target.getFullYear() - start.getFullYear();
+            const dueDay = Math.min(start.getDate(), new Date(target.getFullYear(), start.getMonth() + 1, 0).getDate());
+            occurrence = target.getMonth() === start.getMonth() && (item.fifthBizDay ? isAgentFifthBusinessDay(target) : target.getDate() === dueDay);
+            installment = yearDiff + 1;
+          }
+        }
+        if (item.endDate && dateString > item.endDate && recurrence !== 'none' && recurrence !== 'periodo') occurrence = false;
+        if (kind === 'transaction' && Number(item.installments) > 0 && (installment < 1 || installment > Number(item.installments))) occurrence = false;
+        const hasOverride = !!item.overrides?.[dateString];
+        if ((occurrence || hasOverride) && !item.excludedDates?.[dateString]) {
+          results.push({ ...item, ...(item.overrides?.[dateString] || {}), occurrenceDate: dateString, ...(installment ? { currentInstallment: installment } : {}) });
+        }
+      }
+      return results;
+    }
+
+    function isAgentFifthBusinessDay(date) {
+      if (date.getDay() === 0 || date.getDay() === 6) return false;
+      const holidays = typeof i18n !== 'undefined' ? i18n.t('holidays') : null;
+      let count = 0;
+      for (let day = 1; day <= date.getDate(); day++) {
+        const current = new Date(date.getFullYear(), date.getMonth(), day);
+        const holiday = holidays && holidays[toDateStr(current)];
+        if (current.getDay() >= 1 && current.getDay() <= 5 && !holiday) count++;
+      }
+      return count === 5;
+    }
+
+    function expandedAgentItems(kind, dateFrom, dateTo) {
+      const items = [];
+      const addOccurrences = (source, itemKind) => source.forEach(item => {
+        getAgentOccurrences(item, itemKind, dateFrom, dateTo).forEach(occurrence => {
+          items.push({ kind: itemKind, ...summarizeAgentItem(occurrence, itemKind), occurrenceDate: occurrence.occurrenceDate, ...(occurrence.currentInstallment ? { currentInstallment: occurrence.currentInstallment } : {}) });
+        });
+      });
+      if (kind === 'events' || kind === 'all') addOccurrences(S.events, 'event');
+      if (kind === 'transactions' || kind === 'all') addOccurrences(S.transactions, 'transaction');
+      return items;
+    }
+
+    function searchAgentItems(kind, query, dateFrom, dateTo) {
+      if ((dateFrom && !validAgentDate(dateFrom)) || (dateTo && !validAgentDate(dateTo))) throw new Error('invalid_date_range');
+      const source = expandedAgentItems(kind, dateFrom, dateTo);
+      const terms = normalizeAgentText(query).split(/\s+/).filter(term => term.length > 1);
+      return source.filter(item => {
+        const text = normalizeAgentText([item.title, item.description, item.category, item.type].join(' '));
+        return terms.length === 0 || terms.every(term => text.includes(term));
+      }).sort((a, b) => String(b.occurrenceDate || b.date || '').localeCompare(String(a.occurrenceDate || a.date || '')))
+        .slice(0, 50)
+        .map(item => ({ ...item }));
+    }
+
+    function agentDateRange(dateFrom, dateTo) {
+      if (!validAgentDate(dateFrom) || (dateTo && !validAgentDate(dateTo))) throw new Error('invalid_date');
+      const start = new Date(`${dateFrom}T12:00:00`);
+      const end = new Date(`${dateTo || dateFrom}T12:00:00`);
+      const days = Math.round((end - start) / 86400000);
+      if (days < 0 || days > 366) throw new Error('invalid_date_range');
+      const dates = [];
+      for (let offset = 0; offset <= days; offset++) {
+        const date = new Date(start);
+        date.setDate(date.getDate() + offset);
+        dates.push(toDateStr(date));
+      }
+      return dates;
+    }
+
+    function callParentShopping(action, payload = {}) {
+      if (!window.parent || window.parent === window) return Promise.reject(new Error('shopping_unavailable'));
+      const requestId = `shop-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
+      return new Promise((resolve, reject) => {
+        const timeout = setTimeout(() => {
+          window.removeEventListener('message', onMessage);
+          reject(new Error('shopping_timeout'));
+        }, 12000);
+        const onMessage = (event) => {
+          if (event.source !== window.parent || event.data?.type !== 'viewgo-agent-shopping-result' || event.data.requestId !== requestId) return;
+          clearTimeout(timeout);
+          window.removeEventListener('message', onMessage);
+          resolve(event.data.result || { ok: false, error: 'empty_shopping_result' });
+        };
+        window.addEventListener('message', onMessage);
+        window.parent.postMessage({ type: 'viewgo-agent-shopping', requestId, action, payload }, '*');
+      });
+    }
+
+    async function executeAgentTool(name, args, user) {
+      const root = db.ref(`users/${user.uid}`);
+      const safeText = (value, max = 240) => String(value || '').trim().slice(0, max);
+      const recurrenceValues = ['none', 'daily', 'weekly', 'monthly', 'yearly', 'periodo'];
+      const eventCategories = ['evento', 'aniversario', 'trabalho', 'pessoal', 'saude', 'estudo'];
+      const confirmAction = (message) => window.confirm(message);
+
+      switch (name) {
+        case 'search_agenda_items': {
+          if (!['events', 'transactions', 'all'].includes(args.kind)) return { ok: false, error: 'invalid_kind' };
+          return { ok: true, items: searchAgentItems(args.kind, safeText(args.query, 120), args.dateFrom, args.dateTo) };
+        }
+        case 'list_agenda_items': {
+          if (!['events', 'transactions', 'all'].includes(args.kind)) return { ok: false, error: 'invalid_kind' };
+          const dates = agentDateRange(args.dateFrom, args.dateTo);
+          const results = expandedAgentItems(args.kind, dates[0], dates[dates.length - 1]);
+          return { ok: true, items: results.slice(0, 80) };
+        }
+        case 'create_event': {
+          const title = safeText(args.title, 120);
+          if (!title || !validAgentDate(args.date)) return { ok: false, error: 'title_and_valid_date_required' };
+          const recurrence = recurrenceValues.includes(args.recurrence) ? args.recurrence : 'none';
+          if (recurrence === 'periodo' && !validAgentDate(args.endDate)) return { ok: false, error: 'end_date_required_for_period' };
+          if (args.time && !/^([01]\d|2[0-3]):[0-5]\d$/.test(args.time)) return { ok: false, error: 'invalid_time' };
+          const id = `${Date.now()}-${Math.random().toString(36).slice(2, 9)}`;
+          const event = {
+            id,
+            createdAt: new Date().toISOString(),
+            title,
+            date: args.date,
+            description: safeText(args.description || 'Agendado pelo Agente Bizu', 500),
+            time: safeText(args.time, 5),
+            endTime: safeText(args.endTime, 5),
+            category: eventCategories.includes(args.category) ? args.category : 'evento',
+            recurrence,
+            ...(recurrence === 'periodo' ? { endDate: args.endDate } : {})
+          };
+          await root.child(`events/${id}`).set(event);
+          S.events.push(event);
+          return { ok: true, item: summarizeAgentItem(event, 'event') };
+        }
+        case 'update_event': {
+          const event = S.events.find(item => item.id === args.id);
+          if (!event) return { ok: false, error: 'event_not_found' };
+          const changes = {};
+          for (const field of ['title', 'description', 'time', 'endTime', 'date', 'endDate']) {
+            if (args[field] !== undefined) changes[field] = field === 'title' ? safeText(args[field], 120) : safeText(args[field], field === 'description' ? 500 : 32);
+          }
+          if (args.date !== undefined && !validAgentDate(args.date)) return { ok: false, error: 'invalid_date' };
+          if (args.endDate && !validAgentDate(args.endDate)) return { ok: false, error: 'invalid_end_date' };
+          if (args.endDate && (changes.date || event.date) > args.endDate) return { ok: false, error: 'end_date_before_start_date' };
+          if (args.time && !/^([01]\d|2[0-3]):[0-5]\d$/.test(args.time)) return { ok: false, error: 'invalid_time' };
+          if (args.category !== undefined) {
+            if (!eventCategories.includes(args.category)) return { ok: false, error: 'invalid_category' };
+            changes.category = args.category;
+          }
+          if (args.recurrence !== undefined) {
+            if (!recurrenceValues.includes(args.recurrence)) return { ok: false, error: 'invalid_recurrence' };
+            changes.recurrence = args.recurrence;
+          }
+          if (changes.recurrence === 'periodo' && !(changes.endDate || event.endDate)) return { ok: false, error: 'end_date_required_for_period' };
+          if (event.recurrence && event.recurrence !== 'none' && !['series', 'occurrence'].includes(args.scope)) return { ok: false, error: 'ask_recurring_scope' };
+          if (args.scope === 'occurrence') {
+            if (!validAgentDate(args.occurrenceDate)) return { ok: false, error: 'occurrence_date_required' };
+            if (!getAgentOccurrences(event, 'event', args.occurrenceDate, args.occurrenceDate).length) return { ok: false, error: 'occurrence_not_found' };
+            if (changes.date && changes.date !== args.occurrenceDate) {
+              if (!confirmAction(`Mover somente esta ocorrência de ${args.occurrenceDate} para ${changes.date}?`)) return { ok: true, cancelled: true };
+              const id = `${Date.now()}-${Math.random().toString(36).slice(2, 9)}`;
+              await root.child(`events/${event.id}/excludedDates/${args.occurrenceDate}`).set(true);
+              const moved = { ...event, ...changes, id, date: changes.date, recurrence: 'none', endDate: null, createdAt: new Date().toISOString() };
+              await root.child(`events/${id}`).set(moved);
+              return { ok: true, item: summarizeAgentItem(moved, 'event'), movedOccurrence: true };
+            }
+            const override = { ...(event.overrides?.[args.occurrenceDate] || {}), ...changes };
+            await root.child(`events/${event.id}/overrides/${args.occurrenceDate}`).update(override);
+            event.overrides = { ...(event.overrides || {}), [args.occurrenceDate]: override };
+            return { ok: true, item: { ...summarizeAgentItem(event, 'event'), ...override, occurrenceDate: args.occurrenceDate } };
+          }
+          if (!Object.keys(changes).length) return { ok: false, error: 'no_changes_provided' };
+          changes.updatedAt = new Date().toISOString();
+          await root.child(`events/${event.id}`).update(changes);
+          Object.assign(event, changes);
+          return { ok: true, item: summarizeAgentItem(event, 'event') };
+        }
+        case 'delete_event': {
+          const event = S.events.find(item => item.id === args.id);
+          if (!event) return { ok: false, error: 'event_not_found' };
+          if (event.recurrence && event.recurrence !== 'none' && !['series', 'occurrence'].includes(args.scope)) return { ok: false, error: 'ask_recurring_scope' };
+          if (args.scope === 'occurrence') {
+            if (!validAgentDate(args.occurrenceDate)) return { ok: false, error: 'occurrence_date_required' };
+            if (!getAgentOccurrences(event, 'event', args.occurrenceDate, args.occurrenceDate).length) return { ok: false, error: 'occurrence_not_found' };
+            if (!confirmAction(`Desconsiderar somente “${event.title}” em ${args.occurrenceDate}?`)) return { ok: true, cancelled: true };
+            await root.child(`events/${event.id}/excludedDates/${args.occurrenceDate}`).set(true);
+            event.excludedDates = { ...(event.excludedDates || {}), [args.occurrenceDate]: true };
+            return { ok: true, excludedOccurrence: args.occurrenceDate, title: event.title };
+          }
+          if (!confirmAction(`Excluir “${event.title}”${event.recurrence && event.recurrence !== 'none' ? ' e toda a série recorrente' : ''}?`)) return { ok: true, cancelled: true };
+          await root.child(`events/${event.id}`).remove();
+          S.events = S.events.filter(item => item.id !== event.id);
+          return { ok: true, deleted: event.title };
+        }
+        case 'create_transaction': {
+          const description = safeText(args.description, 120);
+          const amount = Number(args.amount);
+          if (!['expense', 'income'].includes(args.type) || !description || !Number.isFinite(amount) || amount <= 0 || !validAgentDate(args.date)) {
+            return { ok: false, error: 'type_description_amount_and_valid_date_required' };
+          }
+          const recurrence = ['none', 'daily', 'weekly', 'monthly', 'yearly'].includes(args.recurrence) ? args.recurrence : 'none';
+          const item = {
+            id: `${Date.now()}${Math.random().toString(36).slice(2, 6)}`,
+            type: args.type,
+            desc: description,
+            amount: Math.round(amount * 100) / 100,
+            date: args.date,
+            recurrence,
+            installments: Math.max(0, Math.floor(Number(args.installments) || 0)),
+            fifthBizDay: !!args.fifthBizDay,
+            createdAt: new Date().toISOString()
+          };
+          await root.child(`transactions/${item.id}`).set(item);
+          S.transactions.push(item);
+          return { ok: true, item: summarizeAgentItem(item, 'transaction') };
+        }
+        case 'update_transaction': {
+          const transaction = S.transactions.find(item => item.id === args.id);
+          if (!transaction) return { ok: false, error: 'transaction_not_found' };
+          const changes = {};
+          if (args.type !== undefined) {
+            if (!['expense', 'income'].includes(args.type)) return { ok: false, error: 'invalid_type' };
+            changes.type = args.type;
+          }
+          if (args.description !== undefined) changes.desc = safeText(args.description, 120);
+          if (args.amount !== undefined) {
+            const amount = Number(args.amount);
+            if (!Number.isFinite(amount) || amount <= 0) return { ok: false, error: 'invalid_amount' };
+            changes.amount = Math.round(amount * 100) / 100;
+          }
+          if (args.date !== undefined) {
+            if (!validAgentDate(args.date)) return { ok: false, error: 'invalid_date' };
+            changes.date = args.date;
+          }
+          if (args.recurrence !== undefined) {
+            if (!['none', 'daily', 'weekly', 'monthly', 'yearly'].includes(args.recurrence)) return { ok: false, error: 'invalid_recurrence' };
+            changes.recurrence = args.recurrence;
+          }
+          if (args.installments !== undefined) changes.installments = Math.max(0, Math.floor(Number(args.installments) || 0));
+          if (args.fifthBizDay !== undefined) changes.fifthBizDay = !!args.fifthBizDay;
+          if (transaction.recurrence && transaction.recurrence !== 'none' && !['series', 'occurrence'].includes(args.scope)) return { ok: false, error: 'ask_recurring_scope' };
+          if (args.scope === 'occurrence') {
+            if (!validAgentDate(args.occurrenceDate)) return { ok: false, error: 'occurrence_date_required' };
+            if (!getAgentOccurrences(transaction, 'transaction', args.occurrenceDate, args.occurrenceDate).length) return { ok: false, error: 'occurrence_not_found' };
+            if (changes.date && changes.date !== args.occurrenceDate) {
+              if (!confirmAction(`Mover somente esta ocorrência de ${args.occurrenceDate} para ${changes.date}?`)) return { ok: true, cancelled: true };
+              const id = `${Date.now()}${Math.random().toString(36).slice(2, 6)}`;
+              await root.child(`transactions/${transaction.id}/excludedDates/${args.occurrenceDate}`).set(true);
+              const moved = { ...transaction, ...changes, id, date: changes.date, recurrence: 'none', installments: 0, fifthBizDay: false, createdAt: new Date().toISOString() };
+              await root.child(`transactions/${id}`).set(moved);
+              return { ok: true, item: summarizeAgentItem(moved, 'transaction'), movedOccurrence: true };
+            }
+            const override = { ...(transaction.overrides?.[args.occurrenceDate] || {}), ...changes };
+            await root.child(`transactions/${transaction.id}/overrides/${args.occurrenceDate}`).update(override);
+            transaction.overrides = { ...(transaction.overrides || {}), [args.occurrenceDate]: override };
+            return { ok: true, item: { ...summarizeAgentItem(transaction, 'transaction'), ...override, occurrenceDate: args.occurrenceDate } };
+          }
+          if (!Object.keys(changes).length) return { ok: false, error: 'no_changes_provided' };
+          changes.updatedAt = new Date().toISOString();
+          await root.child(`transactions/${transaction.id}`).update(changes);
+          Object.assign(transaction, changes);
+          return { ok: true, item: summarizeAgentItem(transaction, 'transaction') };
+        }
+        case 'delete_transaction': {
+          const transaction = S.transactions.find(item => item.id === args.id);
+          if (!transaction) return { ok: false, error: 'transaction_not_found' };
+          if (transaction.recurrence && transaction.recurrence !== 'none' && !['series', 'occurrence'].includes(args.scope)) return { ok: false, error: 'ask_recurring_scope' };
+          if (args.scope === 'occurrence') {
+            if (!validAgentDate(args.occurrenceDate)) return { ok: false, error: 'occurrence_date_required' };
+            if (!getAgentOccurrences(transaction, 'transaction', args.occurrenceDate, args.occurrenceDate).length) return { ok: false, error: 'occurrence_not_found' };
+            if (!confirmAction(`Desconsiderar somente “${transaction.desc}” em ${args.occurrenceDate}?`)) return { ok: true, cancelled: true };
+            await root.child(`transactions/${transaction.id}/excludedDates/${args.occurrenceDate}`).set(true);
+            transaction.excludedDates = { ...(transaction.excludedDates || {}), [args.occurrenceDate]: true };
+            return { ok: true, excludedOccurrence: args.occurrenceDate, description: transaction.desc };
+          }
+          if (!confirmAction(`Excluir o lançamento “${transaction.desc}”${transaction.recurrence && transaction.recurrence !== 'none' ? ' e toda a série recorrente' : ''}${transaction.linkedId ? ' e o lançamento vinculado' : ''}?`)) return { ok: true, cancelled: true };
+          await root.child(`transactions/${transaction.id}`).remove();
+          S.transactions = S.transactions.filter(item => item.id !== transaction.id);
+          if (transaction.linkedId) {
+            await root.child(`transactions/${transaction.linkedId}`).remove();
+            S.transactions = S.transactions.filter(item => item.id !== transaction.linkedId);
+          }
+          return { ok: true, deleted: transaction.desc };
+        }
+        case 'get_finance_summary': {
+          if (typeof args.month !== 'string' || !/^\d{4}-\d{2}$/.test(args.month)) return { ok: false, error: 'month_must_be_yyyy_mm' };
+          const [year, month] = args.month.split('-').map(Number);
+          const monthStart = toDateStr(new Date(year, month - 1, 1));
+          const monthEnd = toDateStr(new Date(year, month, 0));
+          if (month < 1 || month > 12) return { ok: false, error: 'invalid_month' };
+          const transactions = expandedAgentItems('transactions', monthStart, monthEnd).map(item => ({ ...item, desc: item.description }));
+          const income = transactions.filter(item => item.type === 'income').reduce((sum, item) => sum + (Number(item.amount) || 0), 0);
+          const expenses = transactions.filter(item => item.type === 'expense').reduce((sum, item) => sum + (Number(item.amount) || 0), 0);
+          const paid = transactions.filter(item => item.type === 'expense' && item.checked).reduce((sum, item) => sum + (Number(item.amount) || 0), 0);
+          const pending = expenses - paid;
+          return { ok: true, month: args.month, income: Math.round(income * 100) / 100, expenses: Math.round(expenses * 100) / 100, balance: Math.round((income - expenses) * 100) / 100, paid: Math.round(paid * 100) / 100, pending: Math.round(pending * 100) / 100 };
+        }
+        case 'set_item_status': {
+          if (!['event', 'transaction'].includes(args.kind)) return { ok: false, error: 'invalid_kind' };
+          const collection = args.kind === 'event' ? 'events' : 'transactions';
+          const item = (args.kind === 'event' ? S.events : S.transactions).find(entry => entry.id === args.id);
+          if (!item) return { ok: false, error: 'item_not_found' };
+          const statusKey = args.kind === 'event' ? 'completed' : 'checked';
+          const statusValue = args.kind === 'event' ? args.completed : args.paid;
+          if (typeof statusValue !== 'boolean') return { ok: false, error: 'status_required' };
+          if (item.recurrence && item.recurrence !== 'none' && !['series', 'occurrence'].includes(args.scope)) return { ok: false, error: 'ask_recurring_scope' };
+          if (args.scope === 'occurrence') {
+            if (!validAgentDate(args.occurrenceDate)) return { ok: false, error: 'occurrence_date_required' };
+            if (!getAgentOccurrences(item, args.kind, args.occurrenceDate, args.occurrenceDate).length) return { ok: false, error: 'occurrence_not_found' };
+            await root.child(`${collection}/${item.id}/overrides/${args.occurrenceDate}/${statusKey}`).set(statusValue);
+            item.overrides = { ...(item.overrides || {}), [args.occurrenceDate]: { ...(item.overrides?.[args.occurrenceDate] || {}), [statusKey]: statusValue } };
+          } else {
+            await root.child(`${collection}/${item.id}/${statusKey}`).set(statusValue);
+            item[statusKey] = statusValue;
+          }
+          return { ok: true, kind: args.kind, id: item.id, status: statusValue, scope: args.scope || 'series', occurrenceDate: args.occurrenceDate || null };
+        }
+        case 'check_work_schedule': {
+          if (!validAgentDate(args.dateFrom)) return { ok: false, error: 'valid_start_date_required' };
+          const dates = agentDateRange(args.dateFrom, args.dateTo);
+          if (dates.length > 31) return { ok: false, error: 'range_too_long' };
+          if (!S.userScale?.sequence?.length) return { ok: false, error: 'schedule_not_configured' };
+          return {
+            ok: true,
+            dates: dates.map(dateString => {
+              const date = new Date(`${dateString}T12:00:00`);
+              return { date: dateString, status: checkOff(date) ? 'off' : 'work' };
+            })
+          };
+        }
+        case 'set_work_schedule': {
+          const workDays = Number(args.workDays);
+          const offDays = Number(args.offDays);
+          if (!Number.isInteger(workDays) || workDays < 1 || workDays > 31 || !Number.isInteger(offDays) || offDays < 1 || offDays > 31 || !validAgentDate(args.startDate) || !['work', 'off'].includes(args.startStatus)) {
+            return { ok: false, error: 'valid_cycle_and_start_date_required' };
+          }
+          const startIsWork = args.startStatus === 'work';
+          const sequence = startIsWork
+            ? [...new Array(workDays).fill(1), ...new Array(offDays).fill(0)]
+            : [...new Array(offDays).fill(0), ...new Array(workDays).fill(1)];
+          const [year, month, day] = args.startDate.split('-').map(Number);
+          const referenceDate = new Date(year, month - 1, day).getTime();
+          const display = `${workDays}x${offDays}`;
+          if (!confirmAction(`Alterar sua escala para ciclo ${display}, começando ${args.startStatus === 'work' ? 'em trabalho' : 'de folga'} no dia ${args.startDate}?`)) return { ok: true, cancelled: true };
+          const scale = { sequence, referenceDate, display };
+          await root.child('scale').set(scale);
+          S.userScale = scale;
+          return { ok: true, schedule: scale };
+        }
+        case 'list_shopping_cart': {
+          return await callParentShopping('list');
+        }
+        case 'add_shopping_cart_item': {
+          const description = safeText(args.description, 60);
+          const unitPrice = Number(args.unitPrice);
+          const quantity = Number(args.quantity);
+          if (!description || !Number.isFinite(unitPrice) || unitPrice <= 0 || !Number.isFinite(quantity) || quantity <= 0 || !['un', 'kg'].includes(args.unit)) {
+            return { ok: false, error: 'description_positive_price_quantity_and_unit_required' };
+          }
+          return await callParentShopping('add', { desc: description, unitPrice, qty: quantity, unit: args.unit });
+        }
+        case 'remove_shopping_cart_item': {
+          return await callParentShopping('remove', { id: safeText(args.id, 100) });
+        }
+        case 'clear_shopping_cart': {
+          if (!confirmAction('Remover todos os produtos do carrinho de compras?')) return { ok: true, cancelled: true };
+          return await callParentShopping('clear');
+        }
+        case 'navigate_app': {
+          const destinations = ['month', 'week', 'year', 'finances', 'shopping_cart'];
+          if (!destinations.includes(args.destination)) return { ok: false, error: 'invalid_destination' };
+          window.parent.postMessage({ type: 'viewgo-agent-navigate', destination: args.destination }, '*');
+          return { ok: true, destination: args.destination };
+        }
+        default:
+          return { ok: false, error: 'tool_not_allowed' };
+      }
+    }
+
+    async function requestAgentAI(messages, token) {
+      if (navigator.onLine === false) throw new Error('offline');
       const response = await fetch(`${AGENT_AI_API_URL}/agent/chat`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
         body: JSON.stringify({
-          message,
           language: getLang() === 'en' ? 'en' : 'pt',
-          history: agentAIConversation.slice(-10)
+          messages
         })
       });
       const data = await response.json().catch(() => ({}));
-      if (!response.ok || typeof data.reply !== 'string' || !data.reply.trim()) {
+      if (!response.ok || (!Array.isArray(data.toolCalls) && (typeof data.reply !== 'string' || !data.reply.trim()))) {
         throw new Error(data.error || `http_${response.status}`);
       }
-      return data.reply.trim();
+      return data;
+    }
+
+    async function runAgentTurn(raw) {
+      agentTurnUsedTool = false;
+      const user = await getAgentUser();
+      await loadAgentData(user);
+      const token = await user.getIdToken();
+      const messages = [...agentAIConversation.slice(-10), { role: 'user', content: raw }];
+
+      for (let step = 0; step < 6; step++) {
+        const result = await requestAgentAI(messages, token);
+        if (typeof result.reply === 'string') return result.reply;
+        const calls = (result.toolCalls || []).slice(0, 2);
+        if (!calls.length) throw new Error('empty_model_response');
+        const assistantCalls = calls.map(call => ({
+          id: call.id,
+          type: 'function',
+          function: { name: call.name, arguments: JSON.stringify(call.arguments || {}) }
+        }));
+        messages.push({ role: 'assistant', content: null, tool_calls: assistantCalls });
+        for (const call of calls) {
+          agentTurnUsedTool = true;
+          let toolResult;
+          try {
+            toolResult = await executeAgentTool(call.name, call.arguments || {}, user);
+          } catch (error) {
+            console.error('[Agente] Falha ao executar ferramenta:', call.name, error);
+            toolResult = { ok: false, error: 'operation_failed' };
+          }
+          messages.push({
+            role: 'tool',
+            tool_call_id: call.id,
+            name: call.name,
+            content: JSON.stringify(toolResult)
+          });
+        }
+      }
+      throw new Error('too_many_agent_steps');
     }
 
     function getLang() {
