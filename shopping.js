@@ -51,6 +51,29 @@
   // ---------- estado e sincronização ----------
   const C = { uid: null, ref: null, items: {}, budget: 0, history: {}, editingId: null };
   let scannerHistoryEntry = false;
+  let scannerSheetHistoryEntry = false;
+  let cartHistoryEntry = false;
+  let cartCloseConfirmationActive = false;
+  let skipNextShoppingPop = false;
+  const SHOPPING_HISTORY_KEY = 'viewgoShoppingLayer';
+
+  function pushShoppingHistory(layer) {
+    try {
+      history.pushState({ ...(history.state || {}), [SHOPPING_HISTORY_KEY]: layer }, '', location.href);
+      return true;
+    } catch (e) {
+      return false;
+    }
+  }
+
+  function replaceShoppingHistory(layer) {
+    try {
+      const state = { ...(history.state || {}) };
+      if (layer) state[SHOPPING_HISTORY_KEY] = layer;
+      else delete state[SHOPPING_HISTORY_KEY];
+      history.replaceState(state, '', location.href);
+    } catch (e) { /* WebView sem suporte à alteração de histórico */ }
+  }
 
   function start() {
     if (typeof S === 'undefined' || !S.currentUser || C.uid === S.currentUser) return;
@@ -407,7 +430,41 @@
   function openCart() {
     start();
     renderAll();
+    if (!cartHistoryEntry) cartHistoryEntry = pushShoppingHistory('cart');
     open('modal-cart');
+  }
+
+  function confirmCloseCart() {
+    cartCloseConfirmationActive = true;
+    window.showConfirmModal('shop_close_cart_title', 'shop_close_cart_desc', () => {
+      cartCloseConfirmationActive = false;
+      cartHistoryEntry = false;
+      cartConfirmationHistoryEntry = false;
+      replaceShoppingHistory(null);
+    }, { cancel: 'shop_continue_shopping', confirm: 'shop_close_cart_confirm' });
+    cartConfirmationHistoryEntry = pushShoppingHistory('cart-confirm');
+
+    const cancel = $id('btn-cancel-confirm');
+    if (cancel) cancel.onclick = (e) => {
+      if (e) { e.preventDefault(); e.stopPropagation(); }
+      closeModal('modal-confirm');
+      cartCloseConfirmationActive = false;
+      cartConfirmationHistoryEntry = false;
+      replaceShoppingHistory('cart');
+      cartHistoryEntry = true;
+      openCart();
+    };
+  }
+
+  let cartConfirmationHistoryEntry = false;
+
+  function closeCart() {
+    closeModal('modal-cart');
+    if (cartHistoryEntry) {
+      cartHistoryEntry = false;
+      skipNextShoppingPop = true;
+      history.back();
+    }
   }
 
   function onCartListClick(e) {
@@ -630,12 +687,7 @@
     const scannerWasOpen = !$id('modal-scanner').classList.contains('hidden');
     open('modal-scanner');
     if (!scannerWasOpen && !$id('modal-scanner').classList.contains('hidden')) {
-      try {
-        history.pushState({ ...(history.state || {}), viewgoShoppingScanner: true }, '', location.href);
-        scannerHistoryEntry = true;
-      } catch (e) {
-        console.warn('[Lista de compras] não foi possível registrar o histórico do scanner:', e);
-      }
+      scannerHistoryEntry = pushShoppingHistory('scanner');
     }
     await startCamera();
   }
@@ -801,6 +853,7 @@
     try {
       if (!image) throw scanError('bad_image');
       const r = await callScanner(image);
+      if ($id('modal-scanner').classList.contains('hidden')) return;
       const options = priceOptions(r);
       const desc = typeof r.description === 'string' ? r.description.trim() : '';
       let note;
@@ -816,7 +869,9 @@
       }, image, note);
     } catch (err) {
       console.error('[Lista de compras] erro na leitura por IA:', err && err.code, err);
-      openSheet({}, image, scanErrorNote(err));
+      if (!$id('modal-scanner').classList.contains('hidden')) {
+        openSheet({}, image, scanErrorNote(err));
+      }
     } finally {
       reading = false;
       setBusy(false);
@@ -851,6 +906,7 @@
   // ---------- conferência (painel sobre a câmera) ----------
   function openSheet(r, thumb, note) {
     const sheet = $id('scanner-sheet');
+    const wasHidden = sheet.classList.contains('hidden');
     const img = $id('scanner-thumb');
     if (thumb) { img.src = thumb; img.classList.remove('hidden'); } else img.classList.add('hidden');
     $id('scanner-ocr-note').textContent = note || '';
@@ -866,6 +922,9 @@
     syncHistorySuggestions($id('sc-desc'));
     renderPriceOptions(r.options || null);
     sheet.classList.remove('hidden');
+    if (wasHidden && !scannerSheetHistoryEntry) {
+      scannerSheetHistoryEntry = pushShoppingHistory('scanner-product');
+    }
     document.querySelector('#modal-scanner .scanner').classList.add('sheet-open');
     // Foco no primeiro campo que falta (com opções, o usuário escolhe tocando)
     setTimeout(() => {
@@ -909,11 +968,19 @@
     box.classList.remove('hidden');
   }
 
-  function hideSheet() {
+  function hideSheet(fromHistory = false) {
+    const wasOpen = !$id('scanner-sheet')?.classList.contains('hidden');
     if ($id('scanner-price-options')) renderPriceOptions(null);
     $id('scanner-sheet')?.classList.add('hidden');
     document.querySelector('#modal-scanner .scanner')?.classList.remove('sheet-open');
     if (document.activeElement && document.activeElement.blur) document.activeElement.blur();
+    if (wasOpen && scannerSheetHistoryEntry) {
+      scannerSheetHistoryEntry = false;
+      if (!fromHistory) {
+        skipNextShoppingPop = true;
+        history.back();
+      }
+    }
   }
 
   function onScannerFormSubmit(e) {
@@ -932,15 +999,56 @@
     hideSheet(); // volta direto para a câmera, pronta para o próximo
   }
 
-  function closeScanner() {
+  function closeScanner(fromHistory = false) {
+    const historySteps = (scannerSheetHistoryEntry ? 1 : 0) + (scannerHistoryEntry ? 1 : 0);
+    scannerSheetHistoryEntry = false;
+    scannerHistoryEntry = false;
+    hideSheet(true);
     closeModal('modal-scanner');
-    open('modal-cart');
+    stopCamera();
+    if (!fromHistory && historySteps) {
+      if (cartHistoryEntry) {
+        skipNextShoppingPop = true;
+        history.go(-historySteps);
+      } else {
+        cartHistoryEntry = true;
+        replaceShoppingHistory('cart');
+      }
+    }
+    openCart();
   }
 
-  function handleScannerBack() {
-    if (!scannerHistoryEntry) return;
-    scannerHistoryEntry = false;
-    if (!$id('modal-scanner').classList.contains('hidden')) closeScanner();
+  function handleShoppingBack() {
+    if (skipNextShoppingPop) {
+      skipNextShoppingPop = false;
+      return;
+    }
+
+    if (cartCloseConfirmationActive && !$id('modal-confirm').classList.contains('hidden')) {
+      cartCloseConfirmationActive = false;
+      cartConfirmationHistoryEntry = false;
+      closeModal('modal-confirm');
+      cartHistoryEntry = false;
+      openCart();
+      return;
+    }
+
+    if (!$id('modal-scanner').classList.contains('hidden')) {
+      if (!$id('scanner-sheet').classList.contains('hidden')) {
+        hideSheet(true);
+        return;
+      }
+      if (scannerHistoryEntry) {
+        scannerHistoryEntry = false;
+        closeScanner(true);
+      }
+      return;
+    }
+
+    if (!$id('modal-cart').classList.contains('hidden') && cartHistoryEntry) {
+      cartHistoryEntry = false;
+      confirmCloseCart();
+    }
   }
 
   // ============================================================
@@ -960,7 +1068,7 @@
     buildItemForm($id('scanner-form'), 'sc', true);
 
     // Carrinho
-    $id('btn-close-cart').onclick = () => closeModal('modal-cart');
+    $id('btn-close-cart').onclick = closeCart;
     $id('cart-list').addEventListener('click', onCartListClick);
     $id('btn-cart-scan').onclick = () => { click(); openScanner(); };
     $id('btn-cart-manual').onclick = () => { click(); openItemModal(null); };
@@ -977,8 +1085,8 @@
     $id('btn-close-cart-finish').onclick = () => { closeModal('modal-cart-finish'); open('modal-cart'); };
 
     // Scanner
-    $id('btn-scanner-close').onclick = closeScanner;
-    $id('btn-scanner-cart').onclick = closeScanner;
+    $id('btn-scanner-close').onclick = () => closeScanner();
+    $id('btn-scanner-cart').onclick = () => closeScanner();
     $id('btn-scanner-shoot').onclick = shoot;
     $id('btn-scanner-retry').onclick = () => { click(); startCamera(); };
     $id('scanner-file').addEventListener('change', onFilePicked);
@@ -997,17 +1105,19 @@
     new MutationObserver(() => {
       if ($id('modal-scanner').classList.contains('hidden')) {
         stopCamera();
-        hideSheet();
-        // Remove da pilha o estado adicionado ao abrir o scanner pelo botão X.
-        if (scannerHistoryEntry) {
-          scannerHistoryEntry = false;
-          history.back();
+        const historySteps = (scannerSheetHistoryEntry ? 1 : 0) + (scannerHistoryEntry ? 1 : 0);
+        hideSheet(true);
+        scannerSheetHistoryEntry = false;
+        scannerHistoryEntry = false;
+        if (historySteps) {
+          skipNextShoppingPop = true;
+          history.go(-historySteps);
         }
       }
     }).observe($id('modal-scanner'), { attributes: true, attributeFilter: ['class'] });
 
-    // O botão Voltar do Android/WebView gera popstate para o estado do scanner.
-    window.addEventListener('popstate', handleScannerBack);
+    // O botão Voltar do Android/WebView navega pelas camadas de compra abertas.
+    window.addEventListener('popstate', handleShoppingBack);
 
     // Câmera pausa quando o app vai para segundo plano
     document.addEventListener('visibilitychange', () => {
@@ -1052,5 +1162,15 @@
   }
 
   // API usada pelo app.js
-  window.Shopping = { start, stop, openCart, openScanner, renderPurchaseItems };
+  window.Shopping = {
+    start,
+    stop,
+    openCart,
+    openScanner,
+    renderPurchaseItems,
+    handlesSystemBack: () =>
+      !$id('modal-scanner').classList.contains('hidden') ||
+      !$id('modal-cart').classList.contains('hidden') ||
+      (cartCloseConfirmationActive && !$id('modal-confirm').classList.contains('hidden'))
+  };
 })();

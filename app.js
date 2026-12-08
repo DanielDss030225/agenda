@@ -1342,11 +1342,23 @@ window.showRecurrenceChoiceModal = function (onOnlyThis, onAll, hideOnlyThis = f
   openModal('modal-recurrence-choice');
 };
 
-window.showConfirmModal = function (titleKey, descKey, onConfirm) {
+window.showConfirmModal = function (titleKey, descKey, onConfirm, actionLabels = {}) {
   play('click');
   const t = (k) => typeof i18n !== 'undefined' ? (i18n.t(k) || k) : k;
+  actionLabels = actionLabels || {};
   if ($('confirm-title')) $('confirm-title').textContent = t(titleKey);
   if ($('confirm-desc')) $('confirm-desc').textContent = t(descKey);
+
+  const cancelLabelKey = actionLabels.cancel || 'btn_cancel';
+  const confirmLabelKey = actionLabels.confirm || 'btn_delete';
+  if ($('btn-cancel-confirm')) {
+    $('btn-cancel-confirm').setAttribute('data-i18n', cancelLabelKey);
+    $('btn-cancel-confirm').textContent = t(cancelLabelKey);
+  }
+  if ($('btn-agree-confirm')) {
+    $('btn-agree-confirm').setAttribute('data-i18n', confirmLabelKey);
+    $('btn-agree-confirm').textContent = t(confirmLabelKey);
+  }
 
   if ($('btn-agree-confirm')) {
     let confirmed = false;
