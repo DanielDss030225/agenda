@@ -1532,7 +1532,7 @@
         <div id="confirm-title" style="margin-bottom: 8px; font-size: 1.2rem;  color: var(--text);">
           Atenção</div>
         <p id="confirm-desc" style="font-size: 0.9rem; color: var(--text2); margin-bottom: 24px;">Tem certeza?</p>
-        <div style="display: flex; gap: 12px; width: 100%;">
+        <div class="confirm-actions" style="display: flex; gap: 12px; width: 100%;">
           <button type="button" id="btn-cancel-confirm" class="btn btn-outline flex-1"
             data-i18n="btn_cancel">Cancelar</button>
           <button type="button" id="btn-agree-confirm" class="btn btn-danger flex-1"
@@ -2279,7 +2279,10 @@
       </button>
       <button type="button" class="quick-fab-action cart" data-quick="cart">
         <span class="quick-fab-label" data-i18n="shop_title">Lista de Compras</span>
-        <span class="quick-fab-mini"><span class="material-symbols-outlined">shopping_cart</span></span>
+        <span class="quick-fab-mini">
+          <span class="material-symbols-outlined">shopping_cart</span>
+          <span id="quick-fab-cart-action-badge" class="quick-fab-badge hidden">0</span>
+        </span>
       </button>
     </div>
     <button type="button" id="btn-quick-fab" class="quick-fab-main" aria-expanded="false" aria-label="+">

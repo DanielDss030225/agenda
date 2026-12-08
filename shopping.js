@@ -217,11 +217,11 @@
 
   function renderBadges() {
     const n = cartCount();
-    const badge = $id('quick-fab-cart-badge');
-    if (badge) {
+    [$id('quick-fab-cart-badge'), $id('quick-fab-cart-action-badge')].forEach(badge => {
+      if (!badge) return;
       badge.textContent = n > 99 ? '99+' : String(n);
       badge.classList.toggle('hidden', n === 0);
-    }
+    });
     if ($id('scanner-cart-count')) $id('scanner-cart-count').textContent = String(n);
     if ($id('scanner-cart-total')) $id('scanner-cart-total').textContent = money(cartTotal());
   }
@@ -514,6 +514,7 @@
 
   function confirmCloseCart() {
     cartCloseConfirmationActive = true;
+    $id('modal-confirm')?.classList.add('cart-close-confirm');
     const editingPurchase = purchaseEditSession;
     const titleKey = editingPurchase ? 'shop_discard_purchase_edit_title' : 'shop_close_cart_title';
     const descKey = editingPurchase ? 'shop_discard_purchase_edit_desc' : 'shop_close_cart_desc';

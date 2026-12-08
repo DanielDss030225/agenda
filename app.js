@@ -1282,6 +1282,8 @@ function closeModal(id) {
   console.log("debug: fechou side-menu");
   const el = $(id); if (!el) return;
 
+  if (id === 'modal-confirm') el.classList.remove('cart-close-confirm');
+
   const sheet = el.querySelector('.modal-sheet');
   if (sheet) {
     sheet.style.transform = 'translateY(0)'; // Reseta para a próxima abertura
