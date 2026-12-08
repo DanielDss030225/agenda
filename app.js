@@ -2193,6 +2193,7 @@ function renderYearView() {
 
 function setView(mode) {
   S.viewMode = mode;
+  $('quick-fab')?.classList.toggle('agent-view', mode === 'ai');
   // Update view containers visibility
   $('view-month').classList.toggle('active', mode === 'month');
   $('view-week')?.classList.toggle('active', mode === 'week');
@@ -2221,6 +2222,11 @@ function setView(mode) {
 
   refreshCalendar();
 }
+
+window.addEventListener('message', (event) => {
+  if (event.source !== $('meuIframe')?.contentWindow || event.data?.type !== 'viewgo-agent-back-home') return;
+  setView('month');
+});
 
 function escHtml(s) {
   return String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');

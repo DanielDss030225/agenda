@@ -104,7 +104,6 @@
       margin-left: -8px;
       transition: background 0.2s, transform 0.1s;
       border-radius: 50%;
-      display: none !important;
     }
 
     .btn-back:active {
@@ -348,8 +347,8 @@
 <body>
 
   <header class="chat-header">
-    <button id="btn-back" class="btn-back" onclick="goBack()">
-      <span class="material-symbols-outlined" style="font-size: 22px;">arrow_back_ios</span>
+    <button id="btn-back" class="btn-back" onclick="goBack()" aria-label="Voltar para Início" title="Voltar para Início">
+      <span class="material-symbols-outlined" style="font-size: 22px;">arrow_back</span>
     </button>
     <div class="agent-info">
       <div class="agent-avatar"><img src="robo.png" style="width:100%; height:100%; object-fit:contain;"></div>
@@ -412,9 +411,12 @@
     // Função para voltar (pode ser chamada pelo Kodular)
     function goBack() {
       playClick();
-      setTimeout(function () {
-        window.location.href = 'index.html';
-      }, 100);
+      if (window.parent && window.parent !== window) {
+        const targetOrigin = window.location.origin === 'null' ? '*' : window.location.origin;
+        window.parent.postMessage({ type: 'viewgo-agent-back-home' }, targetOrigin);
+        return;
+      }
+      window.location.href = 'index.html';
     }
 
     const firebaseConfig = {

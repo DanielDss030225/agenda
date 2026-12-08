@@ -2285,6 +2285,11 @@ h1, h2, h3, h4,
   }
 }
 
+/* Na tela do agente, deixa livre a área das sugestões e do campo de mensagem. */
+.quick-fab.agent-view {
+  bottom: calc(265px + var(--safe-bottom, 0px));
+}
+
 /* Botão de lançamento rápido 30% menor (56→39px; mini 44→31px) */
 .quick-fab { gap: 10px; }
 .quick-fab-main {
