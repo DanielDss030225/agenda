@@ -626,6 +626,13 @@ h1, h2, h3, h4,
   border-right: 1px solid var(--vg-border);
 }
 
+@media (max-width: 899px) {
+  .side-menu {
+    width: 95vw;
+    max-width: 95vw;
+  }
+}
+
 .side-menu-header { border-bottom-color: var(--vg-border); }
 
 /* ---------- TOAST (SnackBar arredondado) ---------- */
