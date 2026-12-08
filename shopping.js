@@ -1175,9 +1175,10 @@
         im.onerror = rej;
         im.src = url;
       });
-      const canvas = prepareImage(img, 0, 0, img.naturalWidth, img.naturalHeight, 1800);
-      let data = canvas.toDataURL('image/jpeg', 0.78);
-      if (data.length > 950000) data = canvas.toDataURL('image/jpeg', 0.6);
+      const canvas = prepareImage(img, 0, 0, img.naturalWidth, img.naturalHeight, 2200);
+      let data = canvas.toDataURL('image/jpeg', 0.8);
+      if (data.length > 900000) data = canvas.toDataURL('image/jpeg', 0.62);
+      if (data.length > 900000) data = canvas.toDataURL('image/jpeg', 0.48);
       return data;
     } finally {
       URL.revokeObjectURL(url);
@@ -1211,6 +1212,7 @@
     try {
       const r = await callWorker('/receipt', { images: K.photos, items }, CHECK_TIMEOUT_MS);
       const lines = Array.isArray(r.lines) ? r.lines : [];
+      console.info('[Conferir compra] resposta da IA:', r.debug || {}, lines);
       if (!lines.length) {
         K.error = t(r.notReceipt ? 'shop_check_not_receipt' : 'shop_check_nothing');
       } else {
@@ -1235,7 +1237,8 @@
     const one = ls.length === 1 ? ls[0] : null;
     const printed = one && !one.discount && one.unitPrice && Math.abs(round2(one.unitPrice * one.qty) - one.total) <= 0.02 ? +one.unitPrice : null;
     const unitPrice = printed || (qty > 0 ? round2(paid / qty) : 0);
-    return { qty, paid, discount, unit, unitPrice, desc: ls.map(l => l.desc).join(' + ') };
+    const verified = ls.every(l => l.verified !== false);
+    return { qty, paid, discount, unit, unitPrice, verified, desc: ls.map(l => l.desc).join(' + ') };
   }
 
   function computeCheck() {
@@ -1314,6 +1317,7 @@
         <div class="check-card-title">${title}</div>
         <div class="check-card-sub">${sub}</div>
         ${compare}
+        ${d.r && d.r.verified === false ? `<div class="check-unverified"><span class="material-symbols-outlined">visibility</span>${esc(t('shop_check_unverified'))}</div>` : ''}
         <div class="check-card-actions">
           <button type="button" class="btn btn-ghost" data-ignore="${esc(d.key)}">${esc(t('shop_check_ignore'))}</button>
           <button type="button" class="btn btn-primary" data-fix="${esc(d.key)}">${esc(action)}</button>

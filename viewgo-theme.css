@@ -3289,3 +3289,9 @@ h1, h2, h3, h4,
 .check-ok-row small { font-size: .74rem; color: var(--vg-text-muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .check-ok-row em { font-style: normal; font-size: .88rem; font-weight: 700; font-variant-numeric: tabular-nums; color: var(--vg-text-primary); }
 .cart-check-body .shop-actions .btn-outline { flex: 0 0 auto; padding: 0 14px; }
+
+.check-unverified {
+  display: flex; align-items: center; gap: 6px;
+  font-size: .76rem; font-weight: 600; color: var(--vg-warning);
+}
+.check-unverified .material-symbols-outlined { font-size: 16px !important; }
