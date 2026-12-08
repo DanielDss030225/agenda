@@ -157,6 +157,12 @@
     dl.innerHTML = recs.map(r => `<option value="${esc(r.desc)}"></option>`).join('');
   }
 
+  function syncHistorySuggestions(input) {
+    if (!input) return;
+    if (input.value.trim()) input.setAttribute('list', 'shop-history-list');
+    else input.removeAttribute('list');
+  }
+
   // ---------- aviso rápido (com "Desfazer") ----------
   let snackTimer = null;
   function snack(msg, actionLabel, onAction) {
@@ -268,7 +274,7 @@
     form.innerHTML = `
       <div class="field-group">
         <label class="field-label" for="${p}-desc">${esc(t('shop_desc'))}</label>
-        <input type="text" id="${p}-desc" class="field-input" maxlength="60" autocomplete="off" list="shop-history-list" placeholder="${esc(t('shop_desc_ph'))}" />
+        <input type="text" id="${p}-desc" class="field-input" maxlength="60" autocomplete="off" placeholder="${esc(t('shop_desc_ph'))}" />
       </div>
       <div class="shop-row">
         <div class="field-group shop-price">
@@ -328,9 +334,14 @@
       $id(`${p}-error`).classList.add('hidden');
       updateSubtotal(p);
     }));
+    const desc = $id(`${p}-desc`);
+    // Mostra sugestões só depois que houver texto no campo.
+    desc.addEventListener('input', () => syncHistorySuggestions(desc));
+    desc.addEventListener('focus', () => syncHistorySuggestions(desc));
+    syncHistorySuggestions(desc);
     // Sugestão do histórico: ao escolher uma descrição conhecida, preenche preço/unidade vazios
-    $id(`${p}-desc`).addEventListener('change', () => {
-      const h = historyMatch($id(`${p}-desc`).value);
+    desc.addEventListener('change', () => {
+      const h = historyMatch(desc.value);
       if (h && !$id(`${p}-price`).value) {
         $id(`${p}-price`).value = h.price;
         setUnit(p, h.unit || 'un');
@@ -699,6 +710,10 @@
 
   function setBusy(on, text) {
     $id('scanner-busy')?.classList.toggle('hidden', !on);
+    const preview = $id('scanner-capture-preview');
+    const showPreview = !!(on && preview?.getAttribute('src'));
+    preview?.classList.toggle('hidden', !showPreview);
+    $id('scanner-stage')?.classList.toggle('capturing', showPreview);
     if (text) setBusyText(text);
     $id('btn-scanner-shoot')?.toggleAttribute('disabled', !!on);
   }
@@ -778,9 +793,11 @@
 
   async function runAI(canvas) {
     reading = true;
-    setBusy(true, t('shop_ai_reading'));
     let image = null;
     try { image = canvas.toDataURL('image/jpeg', 0.82); } catch (e) { /* ignore */ }
+    const preview = $id('scanner-capture-preview');
+    if (preview && image) preview.src = image;
+    setBusy(true, t('shop_ai_reading'));
     try {
       if (!image) throw scanError('bad_image');
       const r = await callScanner(image);
@@ -846,6 +863,7 @@
       qty: r.minQty || 1,
       unit: r.unit || (h && h.unit) || 'un'
     });
+    syncHistorySuggestions($id('sc-desc'));
     renderPriceOptions(r.options || null);
     sheet.classList.remove('hidden');
     document.querySelector('#modal-scanner .scanner').classList.add('sheet-open');
