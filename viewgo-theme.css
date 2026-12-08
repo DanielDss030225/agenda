@@ -3365,24 +3365,25 @@ h1, h2, h3, h4,
   display: flex; flex-direction: column; gap: 6px;
   padding: 18px;
   border-radius: var(--vg-r-card);
-  background: linear-gradient(135deg, #059669, #047857);
-  color: #fff;
-  box-shadow: 0 10px 26px rgba(5, 150, 105, .28);
+  background: linear-gradient(160deg, #F5F3FF, #EDE9FE);
+  border: 1px solid var(--vg-border-accent);
+  color: var(--vg-text-primary);
+  box-shadow: none;
 }
-.pf-wallet-label { font-size: .75rem; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; opacity: .9; }
-.pf-wallet-value { font-size: 2.1rem; font-weight: 800; font-variant-numeric: tabular-nums; line-height: 1.1; }
+.pf-wallet-label { font-size: .75rem; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; color: var(--vg-text-secondary); }
+.pf-wallet-value { font-size: 2.1rem; font-weight: 800; font-variant-numeric: tabular-nums; line-height: 1.1; color: #4C1D95; }
 .pf-wallet-row { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin: 4px 0 6px; }
-.pf-wallet-row > div { display: flex; flex-direction: column; padding: 8px 10px; border-radius: 10px; background: rgba(255, 255, 255, .14); }
-.pf-wallet-row span { font-size: .7rem; opacity: .9; }
+.pf-wallet-row > div { display: flex; flex-direction: column; padding: 8px 10px; border-radius: 10px; background: #fff; border: 1px solid var(--vg-border-accent); }
+.pf-wallet-row span { font-size: .7rem; color: var(--vg-text-secondary); }
 .pf-wallet-row b { font-size: .98rem; font-variant-numeric: tabular-nums; }
 .pf-withdraw-btn {
   height: 48px; justify-content: center; gap: 8px;
   border: none; border-radius: var(--vg-r-cta);
-  background: #fff !important; color: #047857 !important;
+  background: var(--vg-accent) !important; color: #fff !important;
 }
 .pf-withdraw-btn span:not(.material-symbols-outlined) { font-size: .95rem !important; font-weight: 700; }
 .pf-withdraw-btn:disabled { opacity: .55; pointer-events: none; }
-.pf-wallet-hint { font-size: .78rem; opacity: .92; text-align: center; }
+.pf-wallet-hint { font-size: .78rem; color: var(--vg-text-secondary); text-align: center; }
 
 .pf-promo {
   display: flex; flex-direction: column; gap: 10px;
@@ -3433,6 +3434,29 @@ h1, h2, h3, h4,
 .pf-share .btn .material-symbols-outlined { font-size: 20px !important; }
 .pf-share-wpp { background: #25D366 !important; color: #fff !important; border: none; }
 .pf-rule { font-size: .74rem !important; color: var(--vg-text-muted) !important; }
+
+@media (max-width: 600px) {
+  .pf-share {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 10px;
+    width: 100%;
+  }
+  .pf-share .btn {
+    box-sizing: border-box;
+    width: 100%;
+    min-width: 0;
+    min-height: 46px;
+    height: auto;
+    padding: 10px 12px;
+    white-space: normal;
+    line-height: 1.2;
+  }
+  .pf-share .btn span:not(.material-symbols-outlined) {
+    min-width: 0;
+    overflow-wrap: anywhere;
+    text-align: center;
+  }
+}
 
 .pf-section { display: flex; flex-direction: column; gap: 4px; }
 .pf-section-title { font-size: .95rem; font-weight: 800; color: var(--vg-text-primary); margin-bottom: 4px; }

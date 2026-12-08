@@ -231,7 +231,7 @@
         </div>
         <div class="pf-share">
           <button type="button" class="btn pf-share-wpp" data-act="share-wpp"><span class="material-symbols-outlined">chat</span><span>${esc(t('rw_share_wpp'))}</span></button>
-          <button type="button" class="btn btn-outline" data-act="share"><span class="material-symbols-outlined">share</span><span>${esc(t('rw_share'))}</span></button>
+          <button type="button" class="btn btn-outline" data-act="share"><span class="material-symbols-outlined">content_copy</span><span>${esc(t('rw_share'))}</span></button>
         </div>
         <p class="pf-rule">${esc(t('rw_rule', { value: money(d.rewardCents), days: d.activeDaysToCredit, min: money(d.minWithdrawCents) }))}</p>
       </section>
@@ -270,15 +270,23 @@
   }
 
   async function copyText(text) {
+    let copied = false;
     try {
       await navigator.clipboard.writeText(text);
+      copied = true;
     } catch (e) {
       const ta = document.createElement('textarea');
-      ta.value = text; document.body.appendChild(ta); ta.select();
-      try { document.execCommand('copy'); } catch (err) { /* sem suporte */ }
+      ta.value = text;
+      ta.setAttribute('readonly', '');
+      ta.style.position = 'fixed';
+      ta.style.opacity = '0';
+      document.body.appendChild(ta);
+      ta.select();
+      try { copied = document.execCommand('copy'); } catch (err) { /* sem suporte */ }
       ta.remove();
     }
-    toast(t('rw_copied'));
+    toast(t(copied ? 'rw_copied' : 'rw_copy_failed'));
+    return copied;
   }
 
   async function onProfileClick(e) {
@@ -294,9 +302,7 @@
         break;
       case 'share':
         click();
-        if (navigator.share) {
-          try { await navigator.share({ title: t('rw_share_title'), text: inviteMessage() }); } catch (err) { /* cancelado */ }
-        } else copyText(inviteMessage());
+        copyText(inviteLink());
         break;
       case 'claim': {
         const input = $id('pf-claim-input');
