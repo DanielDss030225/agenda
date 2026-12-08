@@ -110,7 +110,7 @@ const TRANSLATIONS = {
     shop_finish_hint: 'A compra será lançada como uma despesa de hoje, com a lista de produtos guardada nela.',
     shop_finish_confirm: 'Lançar despesa',
     shop_scan_title: 'Escanear etiqueta',
-    shop_scan_hint: 'Enquadre a etiqueta de preço e toque para capturar',
+    shop_scan_hint: 'Enquadre a etiqueta de preço',
     shop_cam_unavailable: 'Câmera ao vivo indisponível neste aparelho.',
     shop_cam_retry: 'Tentar de novo',
     shop_cam_err_denied: 'Motivo: a permissão da câmera foi negada. Libere a câmera nas configurações do app/navegador.',
