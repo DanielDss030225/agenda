@@ -1310,6 +1310,43 @@
     return { ok: true, total: 0 };
   }
 
+  async function agentGetBudget() {
+    start();
+    const ref = cartRef();
+    if (!ref) return { ok: false, error: 'cart_unavailable' };
+    const snapshot = await ref.once('value');
+    const data = snapshot.val() || {};
+    C.items = data.items || {};
+    C.budget = Number(data.budget) || 0;
+    renderAll();
+    const total = cartTotal();
+    return {
+      ok: true,
+      budget: C.budget,
+      total,
+      remaining: C.budget > 0 ? round2(C.budget - total) : null,
+      overBudget: C.budget > 0 && total > C.budget,
+      overBy: C.budget > 0 && total > C.budget ? round2(total - C.budget) : 0,
+      blocksAddingItems: false
+    };
+  }
+
+  async function agentSetBudget(amount) {
+    start();
+    const ref = cartRef();
+    const value = Number(amount);
+    if (!ref || !Number.isFinite(value) || value < 0 || value > 100000000) {
+      return { ok: false, error: 'valid_non_negative_budget_required' };
+    }
+    const snapshot = await ref.once('value');
+    C.items = snapshot.val()?.items || {};
+    C.budget = round2(value);
+    if (C.budget > 0) await ref.child('budget').set(C.budget);
+    else await ref.child('budget').remove();
+    renderAll();
+    return { ...(await agentGetBudget()), cleared: C.budget === 0 };
+  }
+
   // API usada pelo app.js
   window.Shopping = {
     start,
@@ -1322,6 +1359,8 @@
     agentAddItem,
     agentRemoveItem,
     agentClearCart,
+    agentGetBudget,
+    agentSetBudget,
     handlesSystemBack: () =>
       !$id('modal-scanner').classList.contains('hidden') ||
       !$id('modal-cart').classList.contains('hidden') ||

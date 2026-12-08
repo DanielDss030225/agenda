@@ -2232,6 +2232,8 @@ window.addEventListener('message', (event) => {
       try {
         if (!requestId || !window.Shopping) throw new Error('shopping_unavailable');
         if (action === 'list') result = { ok: true, items: await window.Shopping.agentListItems() };
+        else if (action === 'get_budget') result = await window.Shopping.agentGetBudget();
+        else if (action === 'set_budget') result = await window.Shopping.agentSetBudget(payload?.amount);
         else if (action === 'add') result = await window.Shopping.agentAddItem(payload || {});
         else if (action === 'remove') result = await window.Shopping.agentRemoveItem(String(payload?.id || ''));
         else if (action === 'clear') result = await window.Shopping.agentClearCart();

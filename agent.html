@@ -1205,6 +1205,17 @@
         case 'list_shopping_cart': {
           return await callParentShopping('list');
         }
+        case 'get_shopping_budget': {
+          return await callParentShopping('get_budget');
+        }
+        case 'set_shopping_budget': {
+          const amount = Number(args.amount);
+          if (!Number.isFinite(amount) || amount < 0 || amount > 100000000) return { ok: false, error: 'valid_non_negative_budget_required' };
+          if (amount === 0 && !(/\b(remover|remova|limpar|limpe|apagar|excluir|zerar|retirar|retire|cancelar|desativar|desative|desabilitar|remove|clear|delete|disable|cancel)\b/i.test(raw) || /\bn[aã]o\s+(?:quero|preciso)\s+mais\b/i.test(raw) || /\bno\s+longer\s+(?:want|need)\b/i.test(raw))) {
+            return { ok: false, error: 'explicit_request_to_clear_budget_required' };
+          }
+          return await callParentShopping('set_budget', { amount });
+        }
         case 'add_shopping_cart_item': {
           const description = safeText(args.description, 60);
           const unitPrice = Number(args.unitPrice);
@@ -1253,7 +1264,7 @@
       'create_event', 'update_event', 'delete_event',
       'create_transaction', 'update_transaction', 'delete_transaction',
       'set_item_status', 'set_work_schedule',
-      'add_shopping_cart_item', 'remove_shopping_cart_item', 'clear_shopping_cart'
+      'add_shopping_cart_item', 'remove_shopping_cart_item', 'clear_shopping_cart', 'set_shopping_budget'
     ]);
 
     function isUsableAgentReply(value) {
@@ -1326,6 +1337,14 @@
         if (name === 'delete_transaction') return `Excluí o lançamento “${result.deleted || 'financeiro'}”.`;
         if (name === 'set_item_status') return `Atualizei o status de ${result.kind === 'event' ? 'um evento' : 'um lançamento'}${result.occurrenceDate ? ` em ${formatAgentDate(result.occurrenceDate)}` : ''}.`;
         if (name === 'set_work_schedule') return `Atualizei sua escala para o ciclo ${result.schedule?.display || ''}.`;
+        if (name === 'set_shopping_budget') {
+          if (result.cleared) return 'Removi o orçamento do carrinho.';
+          const formatMoney = value => new Intl.NumberFormat(getLang() === 'en' ? 'en-US' : 'pt-BR', { style: 'currency', currency: 'BRL' }).format(Number(value) || 0);
+          const comparison = result.overBudget
+            ? `O carrinho está ${formatMoney(result.overBy)} acima do limite.`
+            : `Restam ${formatMoney(result.remaining)}.`;
+          return `Defini o orçamento do carrinho em ${formatMoney(result.budget)}. Total atual: ${formatMoney(result.total)}. ${comparison} O orçamento é um indicador visual; ele não bloqueia a inclusão de produtos.`;
+        }
         if (name === 'add_shopping_cart_item') return 'Adicionei o produto ao carrinho.';
         if (name === 'remove_shopping_cart_item') return `Removi “${result.removed?.desc || 'o produto'}” do carrinho.`;
         if (name === 'clear_shopping_cart') return 'Esvaziei o carrinho de compras.';
