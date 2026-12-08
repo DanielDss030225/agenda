@@ -1180,10 +1180,11 @@
         im.onerror = rej;
         im.src = url;
       });
-      const canvas = prepareImage(img, 0, 0, img.naturalWidth, img.naturalHeight, 2200);
-      let data = canvas.toDataURL('image/jpeg', 0.8);
-      if (data.length > 900000) data = canvas.toDataURL('image/jpeg', 0.62);
-      if (data.length > 900000) data = canvas.toDataURL('image/jpeg', 0.48);
+      const canvas = prepareImage(img, 0, 0, img.naturalWidth, img.naturalHeight, 2400);
+      // Cada foto vai num pedido próprio: pode ter mais qualidade (limite ~3,9 MB por foto)
+      let data = canvas.toDataURL('image/jpeg', 0.85);
+      if (data.length > 2500000) data = canvas.toDataURL('image/jpeg', 0.7);
+      if (data.length > 2500000) data = canvas.toDataURL('image/jpeg', 0.55);
       return data;
     } finally {
       URL.revokeObjectURL(url);
@@ -1215,13 +1216,28 @@
     renderCheck();
     const items = itemsArr().map(i => ({ id: i.id, desc: i.desc, unit: i.unit || 'un' }));
     try {
-      const r = await callWorker('/receipt', { images: K.photos, items }, CHECK_TIMEOUT_MS);
-      const lines = Array.isArray(r.lines) ? r.lines : [];
-      console.info('[Conferir compra] resposta da IA:', r.debug || {}, lines);
-      if (!lines.length) {
-        K.error = t(r.notReceipt ? 'shop_check_not_receipt' : 'shop_check_nothing');
+      // Uma foto por pedido, em paralelo: cada leitura fica menor e mais precisa
+      const settled = await Promise.allSettled(K.photos.map(image =>
+        callWorker('/receipt', { images: [image], items }, CHECK_TIMEOUT_MS)));
+      const parts = [];
+      let failed = 0;
+      let firstErr = null;
+      settled.forEach(s => {
+        if (s.status === 'fulfilled') {
+          (s.value.parts || []).forEach(p => parts.push(p));
+          failed += +s.value.failed || 0;
+        } else {
+          failed++;
+          firstErr = firstErr || s.reason;
+        }
+      });
+      console.info('[Conferir compra] leitura por foto:', parts.map(p => p.debug), 'fotos com falha:', failed);
+      if (!parts.length) throw firstErr || scanError('ai_failed');
+      const merged = mergeReceiptParts(parts);
+      if (!merged.lines.length) {
+        K.error = t(parts.every(p => p.notReceipt) ? 'shop_check_not_receipt' : 'shop_check_nothing');
       } else {
-        K.result = { lines: lines.map((l, n) => ({ ...l, n })), total: r.total != null ? +r.total : null, unreadable: +r.unreadable || 0 };
+        K.result = { lines: merged.lines.map((l, n) => ({ ...l, n })), total: merged.total, unreadable: merged.unreadable, failed };
         K.ignored = new Set();
       }
     } catch (err) {
@@ -1231,6 +1247,58 @@
       K.busy = false;
       renderCheck();
     }
+  }
+
+  // ---------- juntar as fotos da nota (trechos repetidos entre fotos contam uma vez) ----------
+  function receiptLineKey(l) {
+    const code = (String(l.evidence || '').match(/^\d{3,14}/) || [''])[0];
+    const name = normDesc(l.desc).replace(/[^a-z]/g, '').slice(0, 10);
+    return `${code || name}|${Math.round((+l.total || 0) * 100)}`;
+  }
+
+  // Melhor encaixe de B sobre A: B[i] corresponde a A[i + d]
+  function bestOverlap(A, B) {
+    let best = null;
+    for (let d = -(B.length - 1); d <= A.length - 1; d++) {
+      const from = Math.max(0, -d);
+      const to = Math.min(B.length, A.length - d);
+      let ov = 0, m = 0;
+      for (let i = from; i < to; i++) { ov++; if (A[i + d].key === B[i].key) m++; }
+      if (m >= 3 && m / ov >= 0.6 && (!best || m > best.m || (m === best.m && ov < best.ov))) best = { d, m, ov };
+    }
+    return best;
+  }
+
+  function mergeReceiptParts(parts) {
+    const seqs = parts
+      .filter(p => Array.isArray(p.lines) && p.lines.length)
+      .map(p => p.lines.map(l => ({ ...l, key: receiptLineKey(l) })))
+      .sort((a, b) => b.length - a.length);
+    let merged = seqs.shift() || [];
+    while (seqs.length) {
+      let choice = null;
+      seqs.forEach((B, idx) => {
+        const o = bestOverlap(merged, B);
+        if (o && (!choice || o.m > choice.o.m)) choice = { idx, o };
+      });
+      // Foto sem trecho em comum com as outras: entra inteira
+      if (!choice) { merged = merged.concat(seqs.shift()); continue; }
+      const B = seqs.splice(choice.idx, 1)[0];
+      const d = choice.o.d;
+      for (let i = Math.max(0, -d); i < Math.min(B.length, merged.length - d); i++) {
+        const a = merged[i + d], b = B[i];
+        if (a.key !== b.key) continue;
+        if (!a.verified && b.verified) Object.assign(a, b, { match: a.match || b.match });
+        else if (!a.match && b.match) a.match = b.match;
+      }
+      merged = [...(d < 0 ? B.slice(0, -d) : []), ...merged, ...B.slice(Math.max(0, merged.length - d))];
+    }
+    const total = (parts.find(p => p.total != null) || {}).total;
+    return {
+      lines: merged.map(({ key, ...l }) => l),
+      total: total != null ? +total : null,
+      unreadable: Math.max(0, ...parts.map(p => +p.unreadable || 0))
+    };
   }
 
   // Quantidade, valor pago e preço unitário de uma ou mais linhas da nota (mesmo produto)
@@ -1361,6 +1429,7 @@
     const listTotal = cartTotal();
     const readSum = round2(R.lines.reduce((s, l) => s + (+l.total || 0) - (+l.discount || 0), 0));
     const notes = [];
+    if (R.failed > 0) notes.push(t(R.failed === 1 ? 'shop_check_photo_failed_one' : 'shop_check_photo_failed_many', { n: R.failed }));
     if (R.unreadable > 0) notes.push(t(R.unreadable === 1 ? 'shop_check_unreadable_one' : 'shop_check_unreadable_many', { n: R.unreadable }));
     if (R.total != null && Math.abs(readSum - R.total) > 0.05) notes.push(t('shop_check_sum_warn', { sum: money(readSum) }));
     else if (!diffs.length && R.total != null && Math.abs(listTotal - R.total) > 0.02) notes.push(t('shop_check_total_diff'));
