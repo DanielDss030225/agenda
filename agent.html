@@ -412,8 +412,7 @@
     function goBack() {
       playClick();
       if (window.parent && window.parent !== window) {
-        const targetOrigin = window.location.origin === 'null' ? '*' : window.location.origin;
-        window.parent.postMessage({ type: 'viewgo-agent-back-home' }, targetOrigin);
+        window.parent.postMessage({ type: 'viewgo-agent-back-home' }, '*');
         return;
       }
       window.location.href = 'index.html';

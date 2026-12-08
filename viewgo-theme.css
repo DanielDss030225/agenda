@@ -628,8 +628,8 @@ h1, h2, h3, h4,
 
 @media (max-width: 899px) {
   .side-menu {
-    width: 95vw;
-    max-width: 95vw;
+    width: 90vw;
+    max-width: 90vw;
   }
 }
 

@@ -2225,7 +2225,10 @@ function setView(mode) {
 
 window.addEventListener('message', (event) => {
   if (event.source !== $('meuIframe')?.contentWindow || event.data?.type !== 'viewgo-agent-back-home') return;
+  S.currentDate = new Date();
   setView('month');
+  refreshCalendar();
+  toggleSideMenu(false);
 });
 
 function escHtml(s) {
