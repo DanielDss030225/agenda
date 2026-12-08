@@ -3295,3 +3295,14 @@ h1, h2, h3, h4,
   font-size: .76rem; font-weight: 600; color: var(--vg-warning);
 }
 .check-unverified .material-symbols-outlined { font-size: 16px !important; }
+
+/* Conferir com a nota fiscal (compra já lançada) */
+.purchase-items-check {
+  display: flex; align-items: center; justify-content: center; gap: 6px;
+  color: var(--vg-accent) !important;
+  border-color: var(--vg-border-accent) !important;
+  background: var(--vg-accent-glow) !important;
+}
+.purchase-items-check.hidden { display: none !important; }
+.purchase-items-check span:not(.material-symbols-outlined) { font-size: .9rem !important; font-weight: 600; }
+.purchase-items-check .material-symbols-outlined { font-size: 18px !important; }

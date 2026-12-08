@@ -1163,7 +1163,12 @@
 
   function closeCheck() {
     closeModal('modal-cart-check');
-    if (cartCount()) openFinish(); else openCart();
+    if (purchaseEditSession) {
+      // Compra já lançada: volta ao carrinho, onde o botão Salvar grava as correções
+      openCart();
+      if (K.result) snack(t('shop_check_save_hint'));
+    } else if (cartCount()) openFinish();
+    else openCart();
   }
 
   async function fileToReceiptImage(f) {
@@ -1610,6 +1615,7 @@
     if (!items.length) {
       box.classList.add('hidden');
       editButton?.classList.add('hidden');
+      $id('btn-check-purchase-items')?.classList.add('hidden');
       return;
     }
     $id('trans-purchase-items-title').textContent = t(items.length === 1 ? 'shop_count_one' : 'shop_count_many', { n: items.length });
@@ -1626,6 +1632,17 @@
       const canEdit = trans.source === 'shopping';
       editButton.classList.toggle('hidden', !canEdit);
       editButton.onclick = () => canEdit && reopenPurchase(trans);
+    }
+    // Conferir com a nota fiscal uma compra já lançada (as correções são salvas pelo carrinho)
+    const checkButton = $id('btn-check-purchase-items');
+    if (checkButton) {
+      const canCheck = trans.source === 'shopping';
+      checkButton.classList.toggle('hidden', !canCheck);
+      checkButton.onclick = () => {
+        if (!canCheck) return;
+        reopenPurchase(trans);
+        openCheck();
+      };
     }
   }
 
