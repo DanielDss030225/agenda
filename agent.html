@@ -387,6 +387,7 @@
   </div>
 
   <script src="https://www.gstatic.com/firebasejs/8.10.1/firebase-app.js"></script>
+  <script src="https://www.gstatic.com/firebasejs/8.10.1/firebase-auth.js"></script>
   <script src="https://www.gstatic.com/firebasejs/8.10.1/firebase-database.js"></script>
   <script src="i18n.js"></script>
 
@@ -461,6 +462,9 @@
     const chat = document.getElementById('chat-container');
     const uiInput = document.getElementById('userInputField');
     const sendBtn = document.getElementById('sendBtn');
+    const AGENT_AI_API_URL = String(window.AGENDA_AGENT_API_URL || 'https://agenda-ai.viewgoagenda.workers.dev').replace(/\/+$/, '');
+    const agentAIConversation = [];
+    let sendingMessage = false;
 
     // =========================================
     // DETECÇÃO DE TECLADO MOBILE (Robusto)
@@ -499,6 +503,14 @@
       chat.scrollTo({ top: chat.scrollHeight, behavior: 'smooth' });
     }
 
+    function addPlainMsg(text, type) {
+      const d = document.createElement('div');
+      d.className = `msg msg-${type}`;
+      d.textContent = text;
+      chat.appendChild(d);
+      chat.scrollTo({ top: chat.scrollHeight, behavior: 'smooth' });
+    }
+
     function ask(text) {
       uiInput.value = text;
       handleSend();
@@ -506,7 +518,9 @@
 
     async function handleSend() {
       const raw = uiInput.value.trim();
-      if (!raw) return;
+      if (!raw || sendingMessage) return;
+      sendingMessage = true;
+      if (sendBtn) sendBtn.disabled = true;
 
       addMsg(raw, 'user');
       uiInput.value = '';
@@ -518,10 +532,62 @@
       chat.appendChild(thinking);
       chat.scrollTo({ top: chat.scrollHeight, behavior: 'smooth' });
 
-      setTimeout(() => {
-        chat.removeChild(thinking);
-        processInput(raw);
-      }, 600);
+      try {
+        await new Promise(resolve => setTimeout(resolve, 350));
+        let response = processInput(raw);
+        const usedAI = !response;
+        if (usedAI) {
+          response = await requestAgentAI(raw);
+          agentAIConversation.push({ role: 'user', content: raw }, { role: 'assistant', content: response });
+          if (agentAIConversation.length > 12) agentAIConversation.splice(0, agentAIConversation.length - 12);
+        }
+        thinking.remove();
+        if (usedAI) addPlainMsg(response, 'bot');
+        else addMsg(response, 'bot');
+      } catch (err) {
+        console.error('[Agente] Falha ao consultar IA Groq:', err);
+        thinking.remove();
+        addPlainMsg(getLang() === 'en'
+          ? 'I could not reach the AI right now. Please try again in a moment, or ask me to check your schedule or add an event.'
+          : 'Não consegui acessar a IA agora. Tente novamente em instantes ou peça para consultar sua escala ou agendar um evento.', 'bot');
+      } finally {
+        sendingMessage = false;
+        if (sendBtn) sendBtn.disabled = false;
+      }
+    }
+
+    async function requestAgentAI(message) {
+      if (navigator.onLine === false) throw new Error('offline');
+      const auth = firebase.auth();
+      let user = auth.currentUser;
+      if (!user) {
+        user = await new Promise(resolve => {
+          let unsubscribe = () => {};
+          const timeout = setTimeout(() => { unsubscribe(); resolve(null); }, 5000);
+          unsubscribe = auth.onAuthStateChanged(currentUser => {
+            clearTimeout(timeout);
+            unsubscribe();
+            resolve(currentUser);
+          });
+        });
+      }
+      if (!user) throw new Error('unauthorized');
+
+      const token = await user.getIdToken();
+      const response = await fetch(`${AGENT_AI_API_URL}/agent/chat`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
+        body: JSON.stringify({
+          message,
+          language: getLang() === 'en' ? 'en' : 'pt',
+          history: agentAIConversation.slice(-10)
+        })
+      });
+      const data = await response.json().catch(() => ({}));
+      if (!response.ok || typeof data.reply !== 'string' || !data.reply.trim()) {
+        throw new Error(data.error || `http_${response.status}`);
+      }
+      return data.reply.trim();
     }
 
     function getLang() {
@@ -561,7 +627,7 @@
       q = q.replace(/(\d+)\s+(?:e|and)\s+(\d+)/g, (m, p1, p2) => parseInt(p1) + parseInt(p2));
 
       const res = getIntelligentResponse(q, text);
-      addMsg(res, 'bot');
+      return res;
     }
 
     let mem = { holiday: null, intent: null, date: null, pendingEvent: null, pendingDeleteList: null };
@@ -1832,7 +1898,16 @@
       // Match longest key first to avoid false partial matches
       const sortedKeys = Object.keys(K).sort((a, b) => b.length - a.length);
       for (const key of sortedKeys) {
-        if (q.includes(key)) return K[key];
+        const normalizedKey = key.toLowerCase()
+          .normalize('NFD')
+          .replace(/[\u0300-\u036f]/g, '')
+          .replace(/[?.!,-]/g, ' ')
+          .trim()
+          .replace(/\s+/g, ' ');
+        const escapedKey = normalizedKey
+          .replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+          .replace(/\s+/g, '\\s+');
+        if (escapedKey && new RegExp(`(^|[^a-z0-9])${escapedKey}(?=$|[^a-z0-9])`).test(q)) return K[key];
       }
 
       if (isHelp) {
@@ -1844,14 +1919,10 @@
           return isEN ? "The premium purple theme is the current look. More color options coming soon! 💅" : "Por enquanto o tema é roxo premium, mas no futuro teremos mais cores! 💅";
         if (q.includes('notificacao') || q.includes('notification'))
           return isEN ? "Notifications arrive via the browser or PWA app if installed! ⚡" : "As notificações chegam pelo navegador ou pelo app se você instalou a PWA! ⚡";
-        return isEN
-          ? "I can help with: adding events, checking your schedule, logging expenses/income, and checking days off."
-          : "Posso te ajudar com: agendar eventos, mudar escala, lançar despesas/receitas e consultar folgas.";
+        return null;
       }
 
-      return isEN
-        ? "I don't have a tip on that yet, but I'm learning! Want to schedule something or check your shift?"
-        : "Ainda não tenho um bizu sobre isso, mas estou aprendendo! Quer agendar algo ou ver sua escala?";
+      return null;
     }
 
 

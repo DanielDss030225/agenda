@@ -87,7 +87,7 @@
       C.budget = +d.budget || 0;
       renderAll();
     });
-    userRef('shoppingHistory').once('value').then((s) => { C.history = s.val() || {}; fillHistoryList(); }).catch(() => { });
+    userRef('shoppingHistory').once('value').then((s) => { C.history = s.val() || {}; }).catch(() => { });
   }
 
   function stop() {
@@ -168,27 +168,11 @@
     const rec = { desc: item.desc, price: item.unitPrice, unit: item.unit, count: (prev.count || 0) + 1, last: Date.now() };
     C.history[key] = rec;
     userRef(`shoppingHistory/${key}`).set(rec).catch(() => { });
-    fillHistoryList();
   }
 
   function historyMatch(desc) {
     const k = normDesc(desc).replace(/ /g, '_');
     return k ? C.history[k] : null;
-  }
-
-  function fillHistoryList() {
-    const dl = $id('shop-history-list');
-    if (!dl) return;
-    const recs = Object.values(C.history)
-      .sort((a, b) => (b.count || 0) - (a.count || 0) || (b.last || 0) - (a.last || 0))
-      .slice(0, HISTORY_LIMIT);
-    dl.innerHTML = recs.map(r => `<option value="${esc(r.desc)}"></option>`).join('');
-  }
-
-  function syncHistorySuggestions(input) {
-    if (!input) return;
-    if (input.value.trim()) input.setAttribute('list', 'shop-history-list');
-    else input.removeAttribute('list');
   }
 
   // ---------- aviso rápido (com "Desfazer") ----------
@@ -378,10 +362,6 @@
       updateSubtotal(p);
     }));
     const desc = $id(`${p}-desc`);
-    // Mostra sugestões só depois que houver texto no campo.
-    desc.addEventListener('input', () => syncHistorySuggestions(desc));
-    desc.addEventListener('focus', () => syncHistorySuggestions(desc));
-    syncHistorySuggestions(desc);
     // Sugestão do histórico: ao escolher uma descrição conhecida, preenche preço/unidade vazios
     desc.addEventListener('change', () => {
       const h = historyMatch(desc.value);
@@ -1013,7 +993,6 @@
       qty: r.minQty || 1,
       unit: r.unit || (h && h.unit) || 'un'
     });
-    syncHistorySuggestions($id('sc-desc'));
     renderPriceOptions(r.options || null);
     sheet.classList.remove('hidden');
     if (wasHidden && !scannerSheetHistoryEntry) {
@@ -1150,13 +1129,6 @@
   // ============================================================
   function init() {
     if (!$id('modal-cart')) return;
-
-    // Sugestões de produtos (datalist compartilhado)
-    if (!$id('shop-history-list')) {
-      const dl = document.createElement('datalist');
-      dl.id = 'shop-history-list';
-      document.body.appendChild(dl);
-    }
 
     buildItemForm($id('cart-item-form'), 'ci', false);
     buildItemForm($id('scanner-form'), 'sc', true);
