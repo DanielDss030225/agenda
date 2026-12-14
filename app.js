@@ -270,6 +270,7 @@ function startRealtimeSync() {
       console.log("[DEBUG] Sincronizando eventos...");
       const raw = snap.exists() ? snap.val() : {};
       S.events = Object.entries(raw).map(([k, v]) => ({ id: k, ...v }));
+      if (window.DailyReminder) window.DailyReminder.dataReady('events');
       S.lastRenderedYear = null;
       // Logo após marcar/desmarcar (toggle otimista) o calendário é atualizado
       // em lote, sem travar a interação
@@ -287,6 +288,8 @@ function startRealtimeSync() {
         amount: roundAmount(t.amount),
         checked: t.checked || false
       }));
+      if (window.DailyReminder) window.DailyReminder.dataReady('transactions');
+      if (window.FileImport) window.FileImport.ready();
       // Logo após marcar/desmarcar como paga (toggle otimista): só atualiza os
       // totais, sem reconstruir a lista aberta (o card já foi atualizado no lugar)
       const quiet = Date.now() < (S.statusQuietUntil || 0);
@@ -844,6 +847,8 @@ window.logout = async function (silent = false) {
 
   S.currentUser = null; S.userScale = null; S.events = []; S.transactions = []; S.customSeq = [];
   localStorage.removeItem('agbizu_session');
+  if (window.DailyReminder) window.DailyReminder.stop();
+  if (window.FileImport) window.FileImport.stop();
 
   if (!silent) {
     refreshCalendar();
@@ -1173,7 +1178,8 @@ function getTransactionsForDate(d) {
     else if (t.recurrence === 'monthly') {
       const targetMonth = targetDate.getMonth();
       const targetYear = targetDate.getFullYear();
-      const startDay = start.getDate();
+      // dueDay: vencimento 29, 30 ou 31 cuja 1ª parcela caiu num mês mais curto
+      const startDay = t.dueDay || start.getDate();
       const daysInTargetMonth = new Date(targetYear, targetMonth + 1, 0).getDate();
       const effectiveDay = Math.min(startDay, daysInTargetMonth);
 
@@ -1188,7 +1194,7 @@ function getTransactionsForDate(d) {
       const targetMonth = targetDate.getMonth();
       const targetYear = targetDate.getFullYear();
       const startMonth = start.getMonth();
-      const startDay = start.getDate();
+      const startDay = t.dueDay || start.getDate();
 
       if (targetMonth === startMonth) {
         const daysInTargetMonth = new Date(targetYear, targetMonth + 1, 0).getDate();
@@ -1332,7 +1338,7 @@ function toggleSideMenu(open) {
 
 window.closeAnyModal = () => {
   toggleSideMenu(false);
-  ['modal-day', 'modal-event', 'modal-search', 'modal-scale', 'modal-logout', 'modal-onboarding-sound', 'modal-bible', 'modal-lang', 'modal-finances', 'modal-transaction', 'modal-confirm', 'modal-recurrence-choice', 'modal-quick-trans', 'modal-cart', 'modal-cart-item', 'modal-cart-finish', 'modal-cart-check', 'modal-scanner', 'modal-profile', 'modal-withdraw'].forEach(closeModal);
+  ['modal-day', 'modal-event', 'modal-search', 'modal-scale', 'modal-logout', 'modal-onboarding-sound', 'modal-bible', 'modal-lang', 'modal-finances', 'modal-transaction', 'modal-confirm', 'modal-recurrence-choice', 'modal-quick-trans', 'modal-cart', 'modal-cart-item', 'modal-cart-finish', 'modal-cart-check', 'modal-scanner', 'modal-profile', 'modal-withdraw', 'modal-daily', 'modal-import'].forEach(closeModal);
 };
 
 window.showRecurrenceChoiceModal = function (onOnlyThis, onAll, hideOnlyThis = false) {
@@ -3514,6 +3520,9 @@ document.addEventListener('DOMContentLoaded', () => {
             finalData.date = original.date;
           }
         }
+        if (original && original.dueDay && finalData.date === original.date && finalData.recurrence === original.recurrence) {
+          finalData.dueDay = original.dueDay;
+        }
         const idx = S.transactions.findIndex(t => t.id === transId);
         if (idx !== -1) S.transactions[idx] = finalData; else {
           S.transactions.push(finalData);
@@ -4192,6 +4201,13 @@ function initQuickTransactions() {
         play('click');
         setQuickFab(false);
         if (window.Shopping) window.Shopping.openCart();
+        return;
+      }
+      if (b.dataset.quick === 'file') {
+        // Enviar Arquivo (file-import.js)
+        play('click');
+        setQuickFab(false);
+        if (window.FileImport) window.FileImport.open();
         return;
       }
       openQuickTransaction(b.dataset.quick);

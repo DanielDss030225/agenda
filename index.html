@@ -755,6 +755,11 @@
             <span class="material-symbols-outlined" style="margin-right:8px;">redeem</span>
             <span data-i18n="rw_menu">Indique e ganhe</span>
           </button>
+          <!-- Aparece só no aplicativo Android (reminders.js) -->
+          <button id="btn-open-daily" class="btn btn-outline btn-full hidden" style="margin-bottom:10px;">
+            <span class="material-symbols-outlined" style="margin-right:8px;">notifications</span>
+            <span data-i18n="daily_menu">Resumo do dia</span>
+          </button>
           <button id="btn-open-settings" class="btn  btn-outline btn-full" style="margin-bottom: 10px; display: none;">
             <span class="material-symbols-outlined" style="margin-right:8px;">settings</span>
             <span data-i18n="btn_settings">Configurações</span>
@@ -1583,6 +1588,8 @@
   <script src="app.js"></script>
   <script src="shopping.js"></script>
   <script src="rewards.js"></script>
+  <script src="reminders.js"></script>
+  <script src="file-import.js"></script>
 
   <!-- FINANCE MODAL -->
   <div id="modal-finances" class="modal-overlay hidden">
@@ -1814,6 +1821,117 @@
           <span data-i18n="shop_finish_confirm">Lançar despesa</span>
         </button>
       </form>
+    </div>
+  </div>
+
+  <!-- ===== ENVIAR ARQUIVO (despesas e receitas por IA) ===== -->
+  <div id="modal-import" class="modal-overlay hidden">
+    <div class="modal-sheet">
+      <div class="modal-handle"></div>
+      <div class="modal-header">
+        <div class="modal-title" data-i18n="imp_title">Enviar Arquivo</div>
+        <button type="button" id="btn-close-import" class="btn btn-ghost btn-icon-sm modal-close">
+          <span class="material-symbols-outlined">close</span>
+        </button>
+      </div>
+      <div class="modal-body import-body">
+        <div id="import-pick" class="import-center">
+          <span class="material-symbols-outlined import-icon">upload_file</span>
+          <h3 data-i18n="imp_pick_title">Lance suas contas por um arquivo</h3>
+          <p data-i18n="imp_pick_text">Fatura, boleto, carnê, extrato, comprovante, holerite ou planilha. A Agenda ViewGo encontra as despesas e receitas, e você confere antes de lançar.</p>
+          <button type="button" id="btn-import-file" class="btn btn-primary btn-full"><span data-i18n="imp_pick_file">Escolher arquivo</span></button>
+          <button type="button" id="btn-import-camera" class="btn btn-outline btn-full"><span data-i18n="imp_pick_camera">Tirar foto</span></button>
+          <small data-i18n="imp_pick_formats">PDF, foto, Excel, Word, CSV, OFX ou texto, até 15 MB. O conteúdo é enviado para uma inteligência artificial fazer a leitura.</small>
+          <input type="file" id="import-input" class="hidden" multiple accept="application/pdf,image/*,text/*,.pdf,.csv,.txt,.ofx,.xls,.xlsx,.docx,application/vnd.ms-excel,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,application/vnd.openxmlformats-officedocument.wordprocessingml.document,application/x-ofx" />
+          <input type="file" id="import-camera" class="hidden" accept="image/*" capture="environment" />
+        </div>
+
+        <div id="import-working" class="import-center hidden" role="status" aria-live="polite">
+          <div class="import-scan"><span class="material-symbols-outlined">description</span><i></i></div>
+          <h3 id="import-working-title"></h3>
+          <p id="import-working-detail"></p>
+          <div class="import-track"><div id="import-bar"></div></div>
+          <small data-i18n="imp_working_hint">Arquivos grandes podem levar alguns minutos. Mantenha A Agenda ViewGo aberto.</small>
+          <button type="button" id="btn-import-cancel" class="btn btn-outline"><span data-i18n="imp_cancel">Cancelar</span></button>
+        </div>
+
+        <form id="import-password-form" novalidate>
+          <div id="import-password" class="import-center hidden">
+            <span class="material-symbols-outlined import-icon">lock</span>
+            <h3 data-i18n="imp_password_title">Este PDF tem senha</h3>
+            <p data-i18n="imp_password_text">Digite a senha para abrir. Em muitos bancos são os primeiros números do CPF. A senha não sai do seu aparelho.</p>
+            <input type="password" id="import-password-input" class="field-input" autocomplete="off" data-i18n="imp_password_ph" data-i18n-attr="placeholder" placeholder="Senha do PDF" />
+            <p id="import-password-error" class="import-error hidden" data-i18n="imp_password_wrong">Senha incorreta. Tente de novo.</p>
+            <button type="submit" class="btn btn-primary btn-full"><span data-i18n="imp_password_open">Abrir</span></button>
+            <button type="button" id="btn-import-password-cancel" class="btn btn-outline btn-full"><span data-i18n="imp_cancel">Cancelar</span></button>
+          </div>
+        </form>
+
+        <div id="import-problem" class="import-center hidden" role="alert">
+          <span class="material-symbols-outlined import-icon warn">error</span>
+          <h3 id="import-problem-title"></h3>
+          <p id="import-problem-text"></p>
+          <button type="button" id="btn-import-retry" class="btn btn-primary btn-full"><span data-i18n="imp_retry">Tentar de novo</span></button>
+          <button type="button" id="btn-import-partial" class="btn btn-outline btn-full"><span data-i18n="imp_partial">Ver só o que foi lido</span></button>
+          <button type="button" id="btn-import-other" class="btn btn-outline btn-full"><span data-i18n="imp_other">Enviar outro arquivo</span></button>
+        </div>
+
+        <div id="import-review" class="hidden">
+          <label class="import-found" for="import-all">
+            <input type="checkbox" id="import-all" />
+            <span><strong id="import-found"></strong>
+              <small data-i18n="imp_review_hint">Confira, toque para corrigir e desmarque o que não quiser.</small></span>
+          </label>
+          <div id="import-notes"></div>
+          <div id="import-list"></div>
+        </div>
+      </div>
+      <div id="import-footer" class="import-footer hidden">
+        <div class="import-sums">
+          <span><span data-i18n="imp_expenses">Despesas</span> <b id="import-sum-expense" class="expense"></b></span>
+          <span><span data-i18n="imp_incomes">Receitas</span> <b id="import-sum-income" class="income"></b></span>
+        </div>
+        <div class="import-actions">
+          <button type="button" id="btn-import-discard" class="btn btn-outline"><span data-i18n="imp_discard">Descartar</span></button>
+          <button type="button" id="btn-import-save" class="btn btn-primary"><span id="btn-import-save-text"></span></button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ===== RESUMO DO DIA (notificação diária) ===== -->
+  <div id="modal-daily" class="modal-overlay hidden">
+    <div class="modal-sheet modal-sheet-auto">
+      <div class="modal-handle"></div>
+      <div class="modal-header">
+        <div class="modal-title" data-i18n="daily_menu">Resumo do dia</div>
+        <button type="button" id="btn-close-daily" class="btn btn-ghost btn-icon-sm modal-close">
+          <span class="material-symbols-outlined">close</span>
+        </button>
+      </div>
+      <div class="modal-body daily-body">
+        <div id="daily-blocked" class="daily-blocked hidden">
+          <span data-i18n="daily_blocked">As notificações dA Agenda ViewGo estão bloqueadas neste celular.</span>
+          <button type="button" id="btn-daily-allow" class="btn btn-primary"><span data-i18n="daily_allow">Permitir</span></button>
+        </div>
+        <label class="daily-row" for="daily-enabled">
+          <span><strong data-i18n="daily_enable">Receber o resumo</strong>
+            <small data-i18n="daily_enable_hint">Uma notificação por dia com seus eventos e finanças. Dias sem nada não avisam.</small></span>
+          <input type="checkbox" id="daily-enabled" />
+        </label>
+        <div id="daily-options">
+          <label class="daily-row" for="daily-time">
+            <span><strong data-i18n="daily_time">Horário</strong>
+              <small data-i18n="daily_time_hint">O celular pode atrasar alguns minutos para economizar bateria.</small></span>
+            <input type="time" id="daily-time" required />
+          </label>
+          <label class="daily-row" for="daily-values">
+            <span><strong data-i18n="daily_values">Mostrar valores em dinheiro</strong>
+              <small data-i18n="daily_values_hint">Quem olhar a tela do celular poderá ver os valores.</small></span>
+            <input type="checkbox" id="daily-values" />
+          </label>
+        </div>
+      </div>
     </div>
   </div>
 
@@ -2329,6 +2447,10 @@
   <!-- ===== BOTÃO FLUTUANTE: DESPESA/RECEITA RÁPIDA (dia atual) ===== -->
   <div id="quick-fab" class="quick-fab hide">
     <div class="quick-fab-actions">
+      <button type="button" class="quick-fab-action file" data-quick="file">
+        <span class="quick-fab-label" data-i18n="imp_title">Enviar Arquivo</span>
+        <span class="quick-fab-mini"><span class="material-symbols-outlined">upload_file</span></span>
+      </button>
       <button type="button" class="quick-fab-action income" data-quick="income">
         <span class="quick-fab-label" data-i18n="quick_income">Receita Rápida</span>
         <span class="quick-fab-mini"><span class="material-symbols-outlined">trending_up</span></span>

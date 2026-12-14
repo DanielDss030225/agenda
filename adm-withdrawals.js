@@ -2,7 +2,7 @@
    Painel admin — Saques Pix ("Indique e ganhe")
    Quem decide é o servidor /rewards-worker: ele só aceita a conta do
    Firebase cujo e-mail está em ADMIN_EMAILS. Por isso é preciso estar
-   logado no Agenda com a conta de administrador neste navegador.
+   logado nA Agenda ViewGo  com a conta de administrador neste navegador.
    ============================================================ */
 (function () {
   'use strict';
@@ -32,8 +32,8 @@
 
   function message(code) {
     switch (code) {
-      case 'login': return 'Entre no Agenda com a conta de administrador neste navegador para validar os saques.';
-      case 'forbidden': return 'Esta conta não é de administrador. Entre no Agenda com a conta de administrador.';
+      case 'login': return 'Entre nA Agenda ViewGo  com a conta de administrador neste navegador para validar os saques.';
+      case 'forbidden': return 'Esta conta não é de administrador. Entre nA Agenda ViewGo  com a conta de administrador.';
       case 'already_decided': return 'Este pedido já foi validado por outra pessoa. A lista foi atualizada.';
       default: return 'Não foi possível falar com o servidor de saques. Tente de novo.';
     }
