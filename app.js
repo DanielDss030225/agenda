@@ -137,7 +137,7 @@ function trackAction(actionName) {
   if (!S.currentUser) return;
   try {
     const cleanName = actionName.replace(/[.#$[\]]/g, '_');
-    const today = new Date().toISOString().split('T')[0];
+    const today = toDateStr(new Date()); // dia no horário do usuário (em UTC, às 21h já era "amanhã")
 
     // Total global
     db.ref(`users/${S.currentUser}/stats/actions/${cleanName}`).transaction(c => (c || 0) + 1);
@@ -147,21 +147,33 @@ function trackAction(actionName) {
   } catch (e) { console.error("Track error:", e); }
 }
 
-function updateTimeSpent() {
-  if (!S.currentUser || document.hidden) return;
+// leaving: a tela está sendo escondida agora; o tempo até aqui ainda conta
+function updateTimeSpent(leaving = false) {
+  if (!S.currentUser || (document.hidden && !leaving)) return;
   const now = Date.now();
-  const diff = Math.floor((now - S.sessionStartTime) / 1000);
-  S.sessionStartTime = now;
+  // No máximo 60s por vez: computador suspenso com a página aberta não conta como uso
+  const diff = Math.min(60, Math.floor((now - S.sessionStartTime) / 1000));
   if (diff <= 0) return;
+  S.sessionStartTime = now;
   try {
     db.ref(`users/${S.currentUser}/stats/timeSpent`).transaction(c => (c || 0) + diff);
+    if (S.accessRef) S.accessRef.child('s').set(firebase.database.ServerValue.increment(diff)).catch(() => { });
   } catch (e) { }
 }
 setInterval(updateTimeSpent, 30000); // Update every 30s
-window.addEventListener('beforeunload', updateTimeSpent);
+window.addEventListener('beforeunload', () => updateTimeSpent());
+
+// O aplicativo fica dias aberto em segundo plano: voltar depois de 30 min é um novo acesso
+const NEW_ACCESS_AFTER_MS = 30 * 60 * 1000;
 document.addEventListener('visibilitychange', () => {
-  if (document.visibilityState === 'visible') S.sessionStartTime = Date.now();
-  else updateTimeSpent();
+  if (document.visibilityState === 'visible') {
+    S.sessionStartTime = Date.now();
+    if (S.hiddenAt && Date.now() - S.hiddenAt >= NEW_ACCESS_AFTER_MS) recordUserAccess();
+    S.hiddenAt = null;
+  } else {
+    updateTimeSpent(true);
+    S.hiddenAt = Date.now();
+  }
 });
 
 // ======================== AUDIO ========================
@@ -239,8 +251,28 @@ function userRef(path = '') {
   return db.ref(`users/${S.currentUser}${path ? '/' + path : ''}`);
 }
 
+// Onde a pessoa está usando: aplicativo Android, navegador do celular ou computador
+function accessPlatform() {
+  const ua = navigator.userAgent;
+  if (window.AgendaReminder || window.AgendaFiles || window.AgendaGoogle || /; wv\)/.test(ua)) return 'app';
+  return /Mobi|Android|iPhone|iPad/i.test(ua) ? 'mobile' : 'desktop';
+}
+
+// Registro de cada acesso (gráficos do painel admin, adm-metrics.js)
+async function logAccess() {
+  const user = firebase.auth().currentUser;
+  if (!user) return;
+  const ref = userRef(`stats/accessLog/${toDateStr(new Date())}`).push();
+  S.accessRef = ref;
+  S.sessionStartTime = Date.now();
+  await ref.update({ at: firebase.database.ServerValue.TIMESTAMP, p: accessPlatform() });
+  const token = await user.getIdTokenResult();
+  if (token.signInProvider) await ref.update({ m: token.signInProvider });
+}
+
 async function recordUserAccess() {
   if (!S.currentUser) return;
+  logAccess().catch(e => console.warn('Acesso não registrado:', e));
   try {
     const statsRef = userRef('stats');
     await Promise.all([
@@ -622,11 +654,12 @@ firebase.auth().onAuthStateChanged(async (user) => {
       const phoneNumber = data.phoneNumber || '';
 
       // If new user, initialize basic entry (only if not already written by the register flow)
-      if (!snap.exists()) {
+      // (o registro de acesso acima já pode ter criado o nó: olha o e-mail, não o nó)
+      if (!data.email && user.email) {
         await userRef().update({
           email: user.email,
-          displayName: user.displayName || '',
-          createdAt: new Date().toISOString()
+          displayName: data.displayName || user.displayName || '',
+          createdAt: data.createdAt || new Date(user.metadata?.creationTime || Date.now()).toISOString()
         });
       } else if (!data.displayName && user.displayName) {
         // Sync auth profile name if Firebase node has an empty one
@@ -846,6 +879,8 @@ window.logout = async function (silent = false) {
   }
 
   S.currentUser = null; S.userScale = null; S.events = []; S.transactions = []; S.customSeq = [];
+  S.accessRef = null;
+  if (!silent && window.GoogleLogin) window.GoogleLogin.signOut();
   localStorage.removeItem('agbizu_session');
   if (window.DailyReminder) window.DailyReminder.stop();
   if (window.FileImport) window.FileImport.stop();

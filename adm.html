@@ -13,6 +13,7 @@
     <link rel="stylesheet"
         href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:opsz,wght,FILL,GRAD@20..48,100..700,0..1,-50..200" />
     <link rel="stylesheet" href="style.css" />
+    <link rel="stylesheet" href="adm-metrics.css" />
     <style>
         /* Estilos específicos para o admin que complementam o style.css */
         body {
@@ -592,6 +593,38 @@
             </div>
         </div>
 
+        <!-- ===== USO E ACESSOS (adm-metrics.js) ===== -->
+        <section id="mx-section" class="mx-section">
+            <div class="mx-head">
+                <h2>Uso e acessos</h2>
+                <div class="mx-filters">
+                    <div id="mx-period" role="group" aria-label="Período">
+                        <button type="button" data-days="7">7 dias</button>
+                        <button type="button" data-days="30">30 dias</button>
+                        <button type="button" data-days="90">90 dias</button>
+                    </div>
+                    <button type="button" id="mx-refresh" class="btn btn-outline"><span class="material-symbols-outlined">refresh</span>Atualizar</button>
+                </div>
+            </div>
+            <p id="mx-since" class="mx-since"></p>
+            <div id="mx-kpis"></div>
+            <div class="mx-grid-cards">
+                <div class="mx-card"><h3>Acessos <span id="mx-by-access"></span></h3><div id="mx-access"></div></div>
+                <div class="mx-card"><h3>Usuários ativos <span id="mx-by-active"></span></h3><div id="mx-active"></div></div>
+                <div class="mx-card"><h3>Novos usuários <span id="mx-by-created"></span></h3><div id="mx-created"></div></div>
+                <div class="mx-card"><h3>Horário dos acessos</h3><div id="mx-hours"></div></div>
+                <div class="mx-card"><h3>De onde acessam</h3><div id="mx-platforms"></div></div>
+                <div class="mx-card"><h3>Quem mais acessa</h3><div id="mx-top"></div></div>
+                <div class="mx-card wide"><h3>Telas mais usadas</h3><div id="mx-screens"></div></div>
+                <div class="mx-card wide">
+                    <h3>Todos os acessos <span>do mais recente ao mais antigo</span></h3>
+                    <div id="mx-log"></div>
+                    <div class="mx-log-foot"><span id="mx-log-count"></span><button type="button" id="mx-log-more" class="btn btn-outline hidden">Mostrar mais</button></div>
+                </div>
+            </div>
+            <div id="mx-tip" class="hidden" role="presentation"></div>
+        </section>
+
         <!-- ===== SAQUES PIX (Indique e ganhe) ===== -->
         <section id="wd-section" class="wd-section">
             <div class="wd-section-head">
@@ -730,6 +763,7 @@
     <script src="https://www.gstatic.com/firebasejs/8.10.0/firebase-auth.js"></script>
     <script src="https://www.gstatic.com/firebasejs/8.10.0/firebase-database.js"></script>
 
+    <script src="adm-metrics.js"></script>
     <script src="adm.js"></script>
     <script src="adm-withdrawals.js"></script>
 

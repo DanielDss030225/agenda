@@ -16,6 +16,12 @@ if (!firebase.apps.length) {
 }
 const db = firebase.database();
 
+// Dia no horário local, igual ao que a Agenda grava em dailyActions
+function localDay() {
+    const d = new Date();
+    return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+}
+
 let allUsers = {};
 let currentModalUserId = null;
 const USERS_PER_BATCH = 10;
@@ -70,7 +76,7 @@ async function loadDashboard() {
         allUsers = snap.val() || {};
 
         const userList = Object.entries(allUsers).map(([id, data]) => ({ id, ...data }));
-        const today = new Date().toISOString().split('T')[0];
+        const today = localDay();
 
         // Update stats
         document.getElementById('total-users-val').textContent = userList.length;
@@ -84,6 +90,7 @@ async function loadDashboard() {
         document.getElementById('total-actions-val').textContent = totalActionsToday;
 
         applyUserFilter();
+        if (window.AdminMetrics) window.AdminMetrics.render(allUsers);
     } catch (e) {
         console.error("Erro ao carregar dashboard:", e);
         const errorEl = document.getElementById('auth-error');
@@ -280,7 +287,7 @@ async function deleteUser() {
 function openActionsModal() {
     const list = document.getElementById('active-users-list');
     list.innerHTML = '';
-    const today = new Date().toISOString().split('T')[0];
+    const today = localDay();
 
     const activeUsers = Object.entries(allUsers).filter(([id, data]) => {
         return data.stats && data.stats.dailyActions && data.stats.dailyActions[today];
