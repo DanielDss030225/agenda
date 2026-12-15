@@ -100,15 +100,19 @@ select {
   animation: none;
 }
 
+/* O topo e o formulário dividem a altura da tela: um encolhe exatamente o que o
+   outro cresce (flex-grow somando sempre 1), então nunca sobra fundo aparecendo. */
 .login-hero {
-  flex: 1;
+  flex: 1 1 0;
+  min-height: 0;
   display: flex;
   flex-direction: column;
   align-items: center;
   justify-content: center;
   padding: 30px 10px;
   text-align: center;
-  transition: all .4s cubic-bezier(0.4, 0, 0.2, 1);
+  transition: flex-grow .45s cubic-bezier(0.4, 0, 0.2, 1), padding .45s cubic-bezier(0.4, 0, 0.2, 1),
+    opacity .3s ease, transform .45s cubic-bezier(0.4, 0, 0.2, 1);
   overflow: hidden;
 }
 
@@ -187,8 +191,7 @@ select {
     display: none !important;
   }
   #login-screen.focused .login-hero {
-    flex: 0;
-    max-height: 0;
+    flex-grow: 0;
     padding: 0;
     opacity: 0;
     transform: translateY(-20px);
@@ -255,7 +258,9 @@ select {
   width: 100%;
   border: 1px solid var(--border);
   border-bottom: none;
-  transition: all .4s cubic-bezier(0.4, 0, 0.2, 1);
+  flex: 0 1 auto;
+  transition: flex-grow .45s cubic-bezier(0.4, 0, 0.2, 1), padding .45s cubic-bezier(0.4, 0, 0.2, 1),
+    border-radius .45s cubic-bezier(0.4, 0, 0.2, 1);
   display: flex;
   justify-content: center;
   align-items: center;
@@ -263,7 +268,7 @@ select {
 
 @media (max-width: 900px) {
   #login-screen.focused .login-footer {
-    flex: 1;
+    flex-grow: 1;
     border-radius: 0;
     padding-top: 32px;
     justify-content: flex-start;
