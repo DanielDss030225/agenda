@@ -3589,6 +3589,11 @@ h1, h2, h3, h4,
 }
 .imp-warn .material-symbols-outlined { flex: 0 0 auto; font-size: 16px !important; }
 #import-notes:not(:empty) { margin-bottom: 12px; }
+.imp-bulk { display: flex; flex-direction: column; gap: 6px; margin-bottom: 12px; padding: 12px; border: 1px solid #D97706; border-radius: var(--vg-r-input); background: rgba(217, 119, 6, .06); }
+.imp-bulk.hidden { display: none; }
+.imp-bulk label { font-size: .85rem; font-weight: 600; color: var(--vg-text-primary); }
+.imp-bulk .field-input { box-sizing: border-box; width: 100%; height: 44px; margin: 0; padding: 0 10px; font-size: 1rem; font-weight: 500; }
+.imp-bulk small:not(:empty) { font-size: .8rem; line-height: 1.4; color: var(--vg-text-secondary); }
 
 .imp-form { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin-top: 12px; padding-top: 12px; border-top: 1px solid var(--vg-border); }
 .imp-form label { display: flex; flex-direction: column; justify-content: flex-end; gap: 4px; min-width: 0; font-size: .78rem; font-weight: 600; color: var(--vg-text-secondary); }

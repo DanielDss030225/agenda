@@ -90,11 +90,13 @@
    * parts: [{ doc, items }] na ordem do documento.
    */
   function buildEntries(parts) {
-    const doc = { type: 'other', due: null };
+    const doc = { type: 'other', due: null, ref: null };
     parts.forEach(p => {
       if (doc.type === 'other' && p.doc && p.doc.type) doc.type = p.doc.type;
       if (!doc.due && p.doc && p.doc.due) doc.due = p.doc.due;
+      if (!doc.ref && p.doc && /^\d{4}-\d{2}$/.test(p.doc.ref || '')) doc.ref = p.doc.ref;
     });
+    const payslip = doc.type === 'payslip';
 
     const out = [];
     let order = 0;      // posição no documento, para conferir na mesma sequência
@@ -107,6 +109,11 @@
       if (doc.type === 'card_bill' && doc.due) it.date = doc.due;
       else if (!it.date && charged) it.date = doc.due;
       if (doc.type === 'card_bill') it.paid = false;
+      if (payslip) {
+        // Totais e líquido do contracheque não são lançamentos
+        if (/^(totais|total|l[ií]quido|valor l[ií]quido|sal[aá]rio l[ií]quido)\b/i.test(String(it.desc || '').trim())) return;
+        it.paid = true; // o que está no contracheque já foi descontado ou recebido
+      }
 
       const base = { order: order++, type: it.type, desc: it.desc, amount: it.amount, evidence: [it.evidence], uncertain: !!it.uncertain, amounts: {} };
       const plan = readPlan(it);
@@ -156,7 +163,8 @@
       }
       out.push({
         order: g.order, type: g.type, desc: g.desc, amount, amounts, evidence: g.evidence, uncertain: g.uncertain,
-        rec: g.rec, date: start, dueDay, total: g.total, paid: g.total ? Math.min(paid, g.total) : paid
+        rec: g.rec, date: start, dueDay, total: g.total, paid: g.total ? Math.min(paid, g.total) : paid,
+        anchorK: dated.length ? null : ks[0] // sem data: a data informada depois é a da parcela ks[0]
       });
     });
 
@@ -190,9 +198,20 @@
     out.sort((a, b) => a.order - b.order);
     out.forEach(e => {
       if (e.rec !== 'monthly' && e.rec !== 'yearly') e.dueDay = null;
+      if (!e.anchorK) e.anchorK = null;
       delete e.ks; delete e.merged; delete e.start; delete e.k;
     });
     return { doc, entries: out };
+  }
+
+  // Data informada para um lançamento que veio sem data. Em parcelado sem data,
+  // a data é a da parcela que aparece no documento (ex.: 026/096 → parcela 26).
+  function placeAt(e, date) {
+    const p = parseIso(date);
+    if (!p) { e.date = ''; e.dueDay = null; return; }
+    const monthly = e.rec === 'monthly' || e.rec === 'yearly';
+    e.dueDay = monthly ? p.d : null;
+    e.date = e.rec !== 'none' && e.anchorK > 1 ? addPeriods(date, 1 - e.anchorK, e.rec, p.d) : date;
   }
 
   const occurrence = (e, n) => addPeriods(e.date, n - 1, e.rec, e.dueDay); // n começa em 1
@@ -268,7 +287,88 @@
     return n > 0 ? n : 0;
   }
 
-  const core = { parseIso, addPeriods, buildEntries, occurrence, entryProblem, toRecord, splitText, ofxToText, parseMoney };
+  // ---------- texto de PDF com colunas ----------
+  // No texto corrido a coluna de cada valor se perde (no contracheque, VANTAGENS
+  // e DESCONTOS ficam lado a lado). Pela posição na página, cada valor da tabela
+  // ganha o nome da sua coluna antes de ir para a IA.
+  const COLUMNS = [
+    { key: 'r', re: /^(vantagens?|proventos?|cr[eé]ditos?|rendimentos?|receitas?)$/i, name: 'receita' },
+    { key: 'e', re: /^(descontos?|d[eé]bitos?|dedu[cç](?:ões|oes|ão|ao)|despesas?)$/i, name: 'despesa' },
+    { key: 'p', re: /^(parc\.?|parcelas?|prazo|presta[cç](?:ão|ao|ões|oes))$/i, name: 'parcela' }
+  ];
+  const MONEY_RE = /^-?(\d{1,3}(\.\d{3})+|\d+),\d{2}-?$/;
+  const PARC_RE = /^\d{1,3}\/\d{1,3}$/;
+  const tableEnd = (text) => /TOTA(L|IS)|L[IÍ]QUIDO|LIQUIDO/i.test(text.replace(/\s+/g, ''));
+
+  // items: [{ s, x, y, w, h }] como vêm do pdf.js
+  function layoutText(items) {
+    // Palavra por palavra, com a posição aproximada de cada uma
+    const words = [];
+    items.filter(i => i.s && i.s.trim()).forEach(i => {
+      const cw = i.s.length ? i.w / i.s.length : 0;
+      const re = /\S+/g;
+      let m;
+      while ((m = re.exec(i.s))) words.push({ s: m[0], x: i.x + m.index * cw, w: m[0].length * cw, y: i.y, h: i.h });
+    });
+    words.sort((a, b) => b.y - a.y || a.x - b.x);
+    const lines = [];
+    words.forEach(i => {
+      const line = lines[lines.length - 1];
+      if (line && Math.abs(line.y - i.y) <= Math.max(2, i.h * 0.4)) line.items.push(i);
+      else lines.push({ y: i.y, items: [i] });
+    });
+    const join = (list) => {
+      let s = '', end = null;
+      list.forEach(i => {
+        const gap = end == null ? 0 : i.x - end;
+        s += (end == null ? '' : gap > i.h * 1.5 ? '   ' : gap > i.h * 0.15 ? ' ' : '') + i.s;
+        end = i.x + i.w;
+      });
+      return s.trim();
+    };
+
+    let cols = null;  // colunas da tabela aberta
+    let quiet = 0;    // linhas seguidas sem valor nenhum
+    return lines.map(l => {
+      l.items.sort((a, b) => a.x - b.x);
+      const found = [];
+      l.items.forEach(i => {
+        const c = COLUMNS.find(c => c.re.test(i.s));
+        if (c && !found.some(f => f.key === c.key)) found.push({ key: c.key, name: c.name, label: i.s.toUpperCase(), cx: i.x + i.w / 2 });
+      });
+      const text = join(l.items);
+      if (found.some(f => f.key === 'r') && found.some(f => f.key === 'e')) {
+        cols = found;
+        quiet = 0;
+        return `TABELA (cada valor abaixo já vem marcado com a coluna em que está): ${text}`;
+      }
+      if (!cols) return text;
+      if (tableEnd(text)) { cols = null; return `FIM DA TABELA. ${text}`; }
+
+      const near = (i, keys) => {
+        const cx = i.x + i.w / 2;
+        let best = null;
+        cols.forEach(c => { if (keys.includes(c.key) && (!best || Math.abs(c.cx - cx) < Math.abs(best.cx - cx))) best = c; });
+        return best;
+      };
+      const rest = [], tags = [];
+      l.items.forEach(i => {
+        let c = null;
+        if (MONEY_RE.test(i.s)) c = near(i, ['r', 'e']);
+        else if (PARC_RE.test(i.s) && cols.some(x => x.key === 'p')) {
+          const p = near(i, ['p']), m = near(i, ['r', 'e', 'p']);
+          if (p === m) c = p;
+        }
+        if (c) tags.push(`[${c.name} (${c.label}): ${i.s}]`);
+        else rest.push(i);
+      });
+      if (!tags.length && ++quiet > 25) cols = null;
+      if (tags.length) quiet = 0;
+      return [join(rest), ...tags].filter(Boolean).join('   ');
+    }).join('\n');
+  }
+
+  const core = { parseIso, addPeriods, buildEntries, occurrence, entryProblem, toRecord, splitText, ofxToText, parseMoney, layoutText, placeAt };
   if (typeof module !== 'undefined' && module.exports) { module.exports = core; return; }
 
   // ==========================================================
@@ -300,6 +400,7 @@
     docs: [],         // documentos lidos: { name, units: [{ text|image, result, error }] }
     entries: [],      // lançamentos para conferir
     notes: [],        // avisos sobre a leitura
+    bulkDate: '',     // data única para os lançamentos sem data
     closedByUser: false,
     askPassword: null
   };
@@ -409,25 +510,8 @@
   // Texto da página na ordem de leitura, uma linha por altura
   async function pdfPageText(page) {
     const content = await page.getTextContent();
-    const items = content.items.filter(i => i.str && i.str.trim())
-      .map(i => ({ s: i.str, x: i.transform[4], y: i.transform[5], w: i.width, h: Math.abs(i.transform[3]) || i.height || 8 }));
-    items.sort((a, b) => b.y - a.y || a.x - b.x);
-    const lines = [];
-    items.forEach(i => {
-      const line = lines[lines.length - 1];
-      if (line && Math.abs(line.y - i.y) <= Math.max(2, i.h * 0.4)) line.items.push(i);
-      else lines.push({ y: i.y, items: [i] });
-    });
-    return lines.map(l => {
-      l.items.sort((a, b) => a.x - b.x);
-      let s = '', end = null;
-      l.items.forEach(i => {
-        const gap = end == null ? 0 : i.x - end;
-        s += (end == null ? '' : gap > i.h * 1.5 ? '   ' : gap > i.h * 0.15 ? ' ' : '') + i.s;
-        end = i.x + i.w;
-      });
-      return s.trim();
-    }).join('\n');
+    return layoutText(content.items.filter(i => i.str && i.str.trim())
+      .map(i => ({ s: i.str, x: i.transform[4], y: i.transform[5], w: i.width, h: Math.abs(i.transform[3]) || i.height || 8 })));
   }
 
   // Página escaneada ou com fonte embaralhada não tem texto aproveitável
@@ -583,7 +667,8 @@
       today: today(),
       doc: {
         type: (known.find(d => d.type !== 'other') || {}).type,
-        due: (known.find(d => d.due) || {}).due
+        due: (known.find(d => d.due) || {}).due,
+        ref: (known.find(d => d.ref) || {}).ref
       }
     };
     if (unit.image) payload.image = unit.image;
@@ -709,12 +794,18 @@
   function finish() {
     state.docs.filter(d => !d.built).forEach(doc => {
       const parts = doc.units.filter(u => u.result).map(u => u.result);
-      const { entries } = buildEntries(parts);
+      const { doc: info, entries } = buildEntries(parts);
       entries.forEach(e => {
         e.uid = `e${Math.random().toString(36).slice(2, 10)}`;
+        // Sem data no documento (ex.: contracheque): uma data só vale para todos
+        e.needsDate = !parseIso(e.date);
+        e.ref = info.type === 'payslip' ? info.ref : null;
+        if (e.needsDate && state.bulkDate) placeAt(e, state.bulkDate);
         checkDuplicate(e);
         e.selected = !e.duplicate;
-        e.editing = !!entryProblem(e);
+        // Falta só a data e há a caixa de data única: não abre o formulário
+        const problem = entryProblem(e);
+        e.editing = !!problem && !(problem === 'date' && e.needsDate);
         state.entries.push(e);
       });
       const dropped = parts.reduce((s, p) => s + (p.dropped || 0), 0);
@@ -736,7 +827,7 @@
 
   function reset() {
     state.run++;
-    state.queue = []; state.docs = []; state.entries = []; state.notes = [];
+    state.queue = []; state.docs = []; state.entries = []; state.notes = []; state.bulkDate = '';
     if (state.askPassword) { state.askPassword.rej(); state.askPassword = null; }
   }
 
@@ -827,8 +918,8 @@
           <input type="text" id="${id('amount')}" data-f="amount" class="field-input" inputmode="decimal" autocomplete="off" value="${e.amount ? e.amount.toFixed(2).replace('.', ',') : ''}" /></label>
         <label for="${id('rec')}">${esc(t('imp_repeats'))}
           <select id="${id('rec')}" data-f="rec" class="field-input">${['none', 'daily', 'weekly', 'monthly', 'yearly'].map(r => opt(r, e.rec, recName(r))).join('')}</select></label>
-        <label for="${id('date')}">${esc(t(series ? 'imp_first_date' : 'imp_date'))}
-          <input type="date" id="${id('date')}" data-f="date" class="field-input" value="${esc(e.date)}" /></label>
+        <label for="${id('date')}">${esc(series && e.anchorK > 1 ? t('imp_date_of_k', { k: e.anchorK }) : t(series ? 'imp_first_date' : 'imp_date'))}
+          <input type="date" id="${id('date')}" data-f="date" class="field-input" value="${esc(shownDate(e))}" /></label>
         ${series ? `<label for="${id('total')}">${esc(t('imp_total'))}
           <input type="number" id="${id('total')}" data-f="total" class="field-input" inputmode="numeric" min="0" max="${MAX_INSTALLMENTS}" placeholder="${esc(t('imp_total_ph'))}" value="${e.total || ''}" /></label>` : ''}
         ${series && e.type === 'expense' ? `<label for="${id('paid')}">${esc(t('imp_paid_count'))}
@@ -837,6 +928,34 @@
           <select id="${id('done')}" data-f="paid" class="field-input">${opt('0', String(e.paid ? 1 : 0), t('imp_no'))}${opt('1', String(e.paid ? 1 : 0), t('imp_yes'))}</select></label>` : ''}
         ${e.evidence.filter(Boolean).length ? `<div class="wide imp-evidence"><span>${esc(t('imp_evidence'))}</span>${e.evidence.filter(Boolean).map(x => `<q>${esc(x)}</q>`).join('')}</div>` : ''}
       </div>` : ''}`;
+  }
+
+  // Em parcelado sem data no documento, o campo mostra a data da parcela do documento
+  const shownDate = (e) => (e.rec !== 'none' && e.anchorK > 1 && parseIso(e.date) ? occurrence(e, e.anchorK) : e.date);
+
+  function renderBulk() {
+    const box = $id('import-bulk');
+    const waiting = state.entries.filter(e => e.needsDate);
+    box.classList.toggle('hidden', !waiting.length);
+    if (!waiting.length) { box.innerHTML = ''; return; }
+    const ref = waiting.map(e => e.ref).find(Boolean);
+    const month = ref ? `${ref.slice(5, 7)}/${ref.slice(0, 4)}` : '';
+    const plans = waiting.some(e => e.anchorK > 1);
+    box.innerHTML = `
+      <label for="import-bulk-date">${esc(t(waiting.length === 1 ? 'imp_bulk_one' : 'imp_bulk_many', { n: waiting.length }))}</label>
+      <input type="date" id="import-bulk-date" class="field-input" value="${esc(state.bulkDate || '')}" />
+      <small>${esc([month && t('imp_bulk_ref', { month }), plans && t('imp_bulk_plans')].filter(Boolean).join(' '))}</small>`;
+  }
+
+  function applyBulkDate(v) {
+    state.bulkDate = parseIso(v) ? v : '';
+    state.entries.filter(e => e.needsDate).forEach(e => {
+      placeAt(e, state.bulkDate);
+      checkDuplicate(e);
+      if (!entryProblem(e)) e.editing = false;
+      paintCard(e);
+    });
+    renderSummary();
   }
 
   function paintCard(e) {
@@ -860,6 +979,7 @@
   function renderReview() {
     $id('import-notes').innerHTML = [...new Set(state.notes)].map(n => `<p class="imp-warn"><span class="material-symbols-outlined">info</span>${esc(n)}</p>`).join('');
     $id('import-list').innerHTML = state.entries.map(e => `<div id="imp-${e.uid}" data-uid="${e.uid}"></div>`).join('');
+    renderBulk();
     state.entries.forEach(paintCard);
     renderSummary();
   }
@@ -881,11 +1001,14 @@
     else if (f === 'amount') { e.amount = parseMoney(v); e.amounts = {}; }
     else if (f === 'paid') e.paid = int(v);
     else if (f === 'total') e.total = int(v); // vazio = sem fim
-    else if (f === 'date') { e.date = parseIso(v) ? v : ''; e.dueDay = e.date && (e.rec === 'monthly' || e.rec === 'yearly') ? parseIso(v).d : null; }
-    else if (f === 'rec') {
+    else if (f === 'date') {
+      placeAt(e, v);
+      if (e.needsDate) { e.needsDate = false; renderBulk(); } // agora tem data própria
+    } else if (f === 'rec') {
+      const shown = shownDate(e);
       if (v === 'none' || e.rec === 'none') { e.total = 0; e.paid = Math.min(e.paid, 1); e.amounts = {}; }
       e.rec = v;
-      e.dueDay = e.date && (v === 'monthly' || v === 'yearly') ? parseIso(e.date).d : null;
+      placeAt(e, shown);
     }
     if (e.total) e.paid = Math.min(e.paid, e.total);
     if (f !== 'selected') { e.uncertain = false; checkDuplicate(e); }
@@ -1045,6 +1168,7 @@
       if (ask) ask.rej();
     };
     $id('import-list').addEventListener('change', onFieldChange);
+    $id('import-bulk').addEventListener('change', (ev) => { if (ev.target.id === 'import-bulk-date') applyBulkDate(ev.target.value); });
     $id('import-list').addEventListener('click', (ev) => {
       const b = ev.target.closest('[data-act="edit"]');
       const e = b && entryOf(b);
