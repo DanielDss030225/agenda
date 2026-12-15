@@ -206,15 +206,46 @@
 
   // Data informada para um lançamento que veio sem data. Em parcelado sem data,
   // a data é a da parcela que aparece no documento (ex.: 026/096 → parcela 26).
-  function placeAt(e, date) {
+  // fifth: lança no 5º dia útil do mês da data (como a opção do formulário de finanças)
+  function placeAt(e, date, fifth) {
     const p = parseIso(date);
+    e.fifthBiz = !!fifth && canFifthBiz(e);
     if (!p) { e.date = ''; e.dueDay = null; return; }
     const monthly = e.rec === 'monthly' || e.rec === 'yearly';
+    const back = e.rec !== 'none' && e.anchorK > 1 ? 1 - e.anchorK : 0;
+    if (e.fifthBiz) {
+      e.dueDay = null;
+      const m = parseIso(addPeriods(iso(p.y, p.m, 1), back, e.rec, 1));
+      e.date = fifthBizOf(m.y, m.m);
+      return;
+    }
     e.dueDay = monthly ? p.d : null;
-    e.date = e.rec !== 'none' && e.anchorK > 1 ? addPeriods(date, 1 - e.anchorK, e.rec, p.d) : date;
+    e.date = back ? addPeriods(date, back, e.rec, p.d) : date;
   }
 
-  const occurrence = (e, n) => addPeriods(e.date, n - 1, e.rec, e.dueDay); // n começa em 1
+  const canFifthBiz = (e) => e.rec === 'none' || e.rec === 'monthly' || e.rec === 'yearly';
+
+  // 5º dia útil do mês: usa o cálculo do app (com feriados); fora dele, só fins de semana
+  function fifthBizOf(y, m) {
+    if (typeof getFifthBusinessDay === 'function') return getFifthBusinessDay(y, m);
+    let count = 0;
+    for (let d = 1; d <= 31; d++) {
+      const x = new Date(Date.UTC(y, m, d));
+      if (x.getUTCMonth() !== m) break;
+      const w = x.getUTCDay();
+      if (w >= 1 && w <= 5 && ++count === 5) return iso(y, m, d);
+    }
+    return null;
+  }
+
+  function occurrence(e, n) { // n começa em 1
+    if (e.fifthBiz && parseIso(e.date)) {
+      const p = parseIso(e.date);
+      const m = parseIso(addPeriods(iso(p.y, p.m, 1), n - 1, e.rec, 1));
+      return fifthBizOf(m.y, m.m);
+    }
+    return addPeriods(e.date, n - 1, e.rec, e.dueDay);
+  }
 
   function entryProblem(e) {
     if (!String(e.desc || '').trim()) return 'desc';
@@ -229,14 +260,14 @@
     const r = {
       id, type: e.type, desc: e.desc.trim(), amount: e.amount, date: e.date,
       recurrence: e.rec, installments: e.rec === 'none' ? 0 : (e.total || 0),
-      fifthBizDay: false, createdAt, source: 'file'
+      fifthBizDay: !!e.fifthBiz && canFifthBiz(e), createdAt, source: 'file'
     };
     const canPay = e.type === 'expense'; // o app só marca despesas como pagas
     if (e.rec === 'none') {
       if (canPay && e.paid) r.checked = true;
       return r;
     }
-    if (e.dueDay && e.dueDay !== parseIso(e.date).d) r.dueDay = e.dueDay;
+    if (!r.fifthBizDay && e.dueDay && e.dueDay !== parseIso(e.date).d) r.dueDay = e.dueDay;
     const overrides = {};
     const put = (n, data) => { const d = occurrence(e, n); overrides[d] = { ...(overrides[d] || {}), ...data }; };
     if (canPay) for (let n = 1; n <= e.paid; n++) put(n, { checked: true });
@@ -401,6 +432,7 @@
     entries: [],      // lançamentos para conferir
     notes: [],        // avisos sobre a leitura
     bulkDate: '',     // data única para os lançamentos sem data
+    bulkFifth: false, // ...ou o 5º dia útil do mês dela
     closedByUser: false,
     askPassword: null
   };
@@ -800,7 +832,7 @@
         // Sem data no documento (ex.: contracheque): uma data só vale para todos
         e.needsDate = !parseIso(e.date);
         e.ref = info.type === 'payslip' ? info.ref : null;
-        if (e.needsDate && state.bulkDate) placeAt(e, state.bulkDate);
+        if (e.needsDate && state.bulkDate) placeAt(e, state.bulkDate, state.bulkFifth);
         checkDuplicate(e);
         e.selected = !e.duplicate;
         // Falta só a data e há a caixa de data única: não abre o formulário
@@ -827,7 +859,7 @@
 
   function reset() {
     state.run++;
-    state.queue = []; state.docs = []; state.entries = []; state.notes = []; state.bulkDate = '';
+    state.queue = []; state.docs = []; state.entries = []; state.notes = []; state.bulkDate = ''; state.bulkFifth = false;
     if (state.askPassword) { state.askPassword.rej(); state.askPassword = null; }
   }
 
@@ -863,16 +895,18 @@
   function planText(e) {
     const bits = [];
     if (e.rec === 'none') {
-      bits.push(fmtDate(e.date));
+      bits.push(fmtDate(e.date) + (e.fifthBiz && e.date ? ` (${t('imp_fifth_short')})` : ''));
       if (e.type === 'expense') bits.push(t(e.paid ? 'imp_paid' : 'imp_unpaid'));
     } else if (e.total) {
       const left = e.total - e.paid;
       bits.push(recName(e.rec), t('imp_n_installments', { n: e.total }));
+      if (e.fifthBiz) bits.push(t('imp_fifth_short'));
       if (e.paid) bits.push(t('imp_n_paid', { n: e.paid }));
       bits.push(left ? t('imp_n_left', { n: left }) : t('imp_all_paid'));
       if (left && parseIso(e.date)) bits.push(t('imp_next', { n: e.paid + 1, total: e.total, date: fmtDate(occurrence(e, e.paid + 1)) }));
     } else {
       bits.push(recName(e.rec), t('imp_since', { date: fmtDate(e.date) }));
+      if (e.fifthBiz) bits.push(t('imp_fifth_short'));
       if (e.total === 0) bits.push(t('imp_no_end'));
       if (e.paid && e.type === 'expense') bits.push(t('imp_n_paid', { n: e.paid }));
     }
@@ -920,6 +954,9 @@
           <select id="${id('rec')}" data-f="rec" class="field-input">${['none', 'daily', 'weekly', 'monthly', 'yearly'].map(r => opt(r, e.rec, recName(r))).join('')}</select></label>
         <label for="${id('date')}">${esc(series && e.anchorK > 1 ? t('imp_date_of_k', { k: e.anchorK }) : t(series ? 'imp_first_date' : 'imp_date'))}
           <input type="date" id="${id('date')}" data-f="date" class="field-input" value="${esc(shownDate(e))}" /></label>
+        ${canFifthBiz(e) ? `<label class="wide imp-check" for="${id('fifth')}">
+          <input type="checkbox" id="${id('fifth')}" data-f="fifth"${e.fifthBiz ? ' checked' : ''} />
+          <span>${esc(t('imp_fifth'))}</span></label>` : ''}
         ${series ? `<label for="${id('total')}">${esc(t('imp_total'))}
           <input type="number" id="${id('total')}" data-f="total" class="field-input" inputmode="numeric" min="0" max="${MAX_INSTALLMENTS}" placeholder="${esc(t('imp_total_ph'))}" value="${e.total || ''}" /></label>` : ''}
         ${series && e.type === 'expense' ? `<label for="${id('paid')}">${esc(t('imp_paid_count'))}
@@ -941,16 +978,22 @@
     const ref = waiting.map(e => e.ref).find(Boolean);
     const month = ref ? `${ref.slice(5, 7)}/${ref.slice(0, 4)}` : '';
     const plans = waiting.some(e => e.anchorK > 1);
+    const shown = state.bulkDate && state.bulkFifth ? fifthBizOf(parseIso(state.bulkDate).y, parseIso(state.bulkDate).m) : state.bulkDate;
     box.innerHTML = `
       <label for="import-bulk-date">${esc(t(waiting.length === 1 ? 'imp_bulk_one' : 'imp_bulk_many', { n: waiting.length }))}</label>
-      <input type="date" id="import-bulk-date" class="field-input" value="${esc(state.bulkDate || '')}" />
-      <small>${esc([month && t('imp_bulk_ref', { month }), plans && t('imp_bulk_plans')].filter(Boolean).join(' '))}</small>`;
+      <input type="date" id="import-bulk-date" class="field-input" value="${esc(shown || '')}" />
+      <label class="imp-check" for="import-bulk-fifth">
+        <input type="checkbox" id="import-bulk-fifth"${state.bulkFifth ? ' checked' : ''} />
+        <span>${esc(t('imp_fifth'))}</span></label>
+      <small>${esc([state.bulkFifth && t(state.bulkDate ? 'imp_fifth_on' : 'imp_fifth_pick', { date: fmtDate(shown) }), month && t('imp_bulk_ref', { month }), plans && t('imp_bulk_plans')].filter(Boolean).join(' '))}</small>`;
   }
 
-  function applyBulkDate(v) {
+  function applyBulkDate(v, fifth) {
     state.bulkDate = parseIso(v) ? v : '';
+    state.bulkFifth = !!fifth;
+    renderBulk();
     state.entries.filter(e => e.needsDate).forEach(e => {
-      placeAt(e, state.bulkDate);
+      placeAt(e, state.bulkDate, state.bulkFifth);
       checkDuplicate(e);
       if (!entryProblem(e)) e.editing = false;
       paintCard(e);
@@ -1001,14 +1044,18 @@
     else if (f === 'amount') { e.amount = parseMoney(v); e.amounts = {}; }
     else if (f === 'paid') e.paid = int(v);
     else if (f === 'total') e.total = int(v); // vazio = sem fim
-    else if (f === 'date') {
-      placeAt(e, v);
+    else if (f === 'fifth') {
+      const shown = shownDate(e);
+      placeAt(e, shown, ev.target.checked);
+      if (e.needsDate && shown) { e.needsDate = false; renderBulk(); }
+    } else if (f === 'date') {
+      placeAt(e, v, e.fifthBiz);
       if (e.needsDate) { e.needsDate = false; renderBulk(); } // agora tem data própria
     } else if (f === 'rec') {
       const shown = shownDate(e);
       if (v === 'none' || e.rec === 'none') { e.total = 0; e.paid = Math.min(e.paid, 1); e.amounts = {}; }
       e.rec = v;
-      placeAt(e, shown);
+      placeAt(e, shown, e.fifthBiz);
     }
     if (e.total) e.paid = Math.min(e.paid, e.total);
     if (f !== 'selected') { e.uncertain = false; checkDuplicate(e); }
@@ -1168,7 +1215,10 @@
       if (ask) ask.rej();
     };
     $id('import-list').addEventListener('change', onFieldChange);
-    $id('import-bulk').addEventListener('change', (ev) => { if (ev.target.id === 'import-bulk-date') applyBulkDate(ev.target.value); });
+    $id('import-bulk').addEventListener('change', (ev) => {
+      if (ev.target.id === 'import-bulk-date') applyBulkDate(ev.target.value, state.bulkFifth);
+      else if (ev.target.id === 'import-bulk-fifth') { play('click'); applyBulkDate(state.bulkDate, ev.target.checked); }
+    });
     $id('import-list').addEventListener('click', (ev) => {
       const b = ev.target.closest('[data-act="edit"]');
       const e = b && entryOf(b);
