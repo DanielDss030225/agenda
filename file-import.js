@@ -988,7 +988,17 @@
       <small>${esc([state.bulkFifth && t(state.bulkDate ? 'imp_fifth_on' : 'imp_fifth_pick', { date: fmtDate(shown) }), month && t('imp_bulk_ref', { month }), plans && t('imp_bulk_plans')].filter(Boolean).join(' '))}</small>`;
   }
 
+  // 5º dia útil sem data escolhida: o mês seguinte ao do contracheque (o salário
+  // de um mês é pago no 5º dia útil do mês seguinte); sem mês de referência, o mês atual
+  function defaultFifthMonth() {
+    const ref = state.entries.filter(e => e.needsDate).map(e => e.ref).find(Boolean);
+    if (ref) return addPeriods(`${ref}-01`, 1, 'monthly', 1);
+    const now = new Date();
+    return iso(now.getFullYear(), now.getMonth(), 1);
+  }
+
   function applyBulkDate(v, fifth) {
+    if (fifth && !parseIso(v)) v = defaultFifthMonth();
     state.bulkDate = parseIso(v) ? v : '';
     state.bulkFifth = !!fifth;
     renderBulk();
@@ -1045,7 +1055,7 @@
     else if (f === 'paid') e.paid = int(v);
     else if (f === 'total') e.total = int(v); // vazio = sem fim
     else if (f === 'fifth') {
-      const shown = shownDate(e);
+      const shown = shownDate(e) || (ev.target.checked ? state.bulkDate || defaultFifthMonth() : '');
       placeAt(e, shown, ev.target.checked);
       if (e.needsDate && shown) { e.needsDate = false; renderBulk(); }
     } else if (f === 'date') {
@@ -1060,7 +1070,7 @@
     if (e.total) e.paid = Math.min(e.paid, e.total);
     if (f !== 'selected') { e.uncertain = false; checkDuplicate(e); }
 
-    if (f === 'type' || f === 'rec') paintCard(e);
+    if (f === 'type' || f === 'rec' || f === 'fifth') paintCard(e);
     else {
       // Atualiza os textos sem recriar os campos (não fecha o teclado nem perde o toque)
       const card = $id(`imp-${e.uid}`);
