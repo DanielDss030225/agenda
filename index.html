@@ -1318,6 +1318,10 @@
             <span class="material-symbols-outlined" style="margin-right: 8px;">add</span>
             <span data-i18n="btn_add_event">Evento</span>
           </button>
+          <button id="btn-add-vacation-from-day" class="btn btn-outline flex-1" style="border-radius: 14px; height: 48px; border-color: #0d9488; color: #0f766e; display: none;">
+            <span class="material-symbols-outlined" style="margin-right: 8px;">beach_access</span>
+            <span data-i18n="btn_add_vacation">Férias</span>
+          </button>
           <button id="btn-add-fin-from-day" class="btn btn-primary flex-1" style="border-radius: 14px; height: 48px;">
             <span class="material-symbols-outlined" style="margin-right: 8px;">payments</span>
             <span data-i18n="finance_add">Finança</span>
@@ -1366,54 +1370,8 @@
             <textarea id="evt-desc" class="field-input field-textarea" data-i18n="evt_desc_placeholder"
               data-i18n-attr="placeholder" placeholder="Detalhes (opcional)" rows="3"></textarea>
           </div>
-           <!-- Quinto dia útil: a data passa a ser sempre o 5º dia útil do mês -->
-          <label class="fifth-biz-toggle" for="evt-fifth-biz">
-            <input type="checkbox" id="evt-fifth-biz" />
-            <span class="fifth-biz-check material-symbols-outlined">check</span>
-            <span class="fifth-biz-text">
-              <span class="fifth-biz-title" data-i18n="fifth_biz_option">Quinto dia útil</span>
-              <span id="evt-fifth-biz-hint" class="fifth-biz-hint"></span>
-            </span>
-            <span class="material-symbols-outlined fifth-biz-icon">payments</span>
-          </label>
-          <div class="field-row">
-            <div class="field-group flex-1">
-              <label class="field-label" data-i18n="evt_start_date_label">Data Início *</label>
-              <input id="evt-date" class="field-input" type="text" placeholder="dd/mm/aaaa" />
-              <p id="err-date" class="form-error hidden" data-i18n="evt_date_error">Data inválida</p>
-            </div>
-            <div class="field-group flex-1">
-              <label class="field-label" data-i18n="evt_start_time_label">Hora Início</label>
-              <input id="evt-time" class="field-input" type="text" placeholder="00:00" />
-            </div>
-          </div>
-         
-          <div id="evt-end-row" class="field-row hidden">
-            <div class="field-group flex-1">
-              <label class="field-label" data-i18n="evt_end_date_label">Data Fim</label>
-              <input id="evt-end-date" class="field-input" type="text" placeholder="dd/mm/aaaa" />
-            </div>
-            <div class="field-group flex-1">
-              <label class="field-label" data-i18n="evt_end_time_label">Hora Fim</label>
-              <input id="evt-end-time" class="field-input" type="text" placeholder="00:00" />
-            </div>
-          </div>
 
-
-          <div class="field-group">
-            <label class="field-label" data-i18n="evt_recurrence_label">Recorrência</label>
-            <select id="evt-recurrence" class="field-input field-select">
-              <option value="none" data-i18n="recurrence_none">Não se repete</option>
-              <option value="periodo" data-i18n="recurrence_periodo">Definir período</option>
-              <option value="daily" data-i18n="recurrence_daily">Diariamente</option>
-              <option value="weekly" data-i18n="recurrence_weekly">Semanalmente</option>
-              <option value="monthly" data-i18n="recurrence_monthly">Mensalmente</option>
-              <option value="yearly" data-i18n="recurrence_yearly">Anualmente</option>
-            </select>
-          </div>
-
-
-          <div class="field-group">
+              <div class="field-group">
             <label class="field-label" data-i18n="evt_cat_label">Categoria</label>
             <div class="cat-grid" id="cat-grid">
               <button type="button" class="cat-btn active" data-cat="evento">
@@ -1446,8 +1404,76 @@
                   style="display:block; font-size:20px; margin-bottom:4px;">school</span>
                 <span data-i18n="cat_estudo">Estudo</span>
               </button>
+              <button type="button" class="cat-btn" data-cat="ferias">
+                <span class="material-symbols-outlined"
+                  style="display:block; font-size:20px; margin-bottom:4px;">beach_access</span>
+                <span data-i18n="cat_ferias">Férias</span>
+              </button>
+              <button type="button" class="cat-btn" data-cat="reuniao">
+                <span class="material-symbols-outlined"
+                  style="display:block; font-size:20px; margin-bottom:4px;">groups</span>
+                <span data-i18n="cat_reuniao">Reunião</span>
+              </button>
+              <button type="button" class="cat-btn" data-cat="audiencia">
+                <span class="material-symbols-outlined"
+                  style="display:block; font-size:20px; margin-bottom:4px;">gavel</span>
+                <span data-i18n="cat_audiencia">Audiência</span>
+              </button>
             </div>
           </div>
+           <!-- Quinto dia útil: a data passa a ser sempre o 5º dia útil do mês -->
+          <label class="fifth-biz-toggle" for="evt-fifth-biz">
+            <input type="checkbox" id="evt-fifth-biz" />
+            <span class="fifth-biz-check material-symbols-outlined">check</span>
+            <span class="fifth-biz-text">
+              <span class="fifth-biz-title" data-i18n="fifth_biz_option">Quinto dia útil</span>
+              <span id="evt-fifth-biz-hint" class="fifth-biz-hint"></span>
+            </span>
+            <span class="material-symbols-outlined fifth-biz-icon">payments</span>
+          </label>
+
+      
+ <div class="field-group">
+            <label class="field-label" data-i18n="evt_recurrence_label">Recorrência</label>
+            <select id="evt-recurrence" class="field-input field-select">
+              <option value="none" data-i18n="recurrence_none">Não se repete</option>
+              <option value="periodo" data-i18n="recurrence_periodo">Definir período</option>
+              <option value="daily" data-i18n="recurrence_daily">Diariamente</option>
+              <option value="weekly" data-i18n="recurrence_weekly">Semanalmente</option>
+              <option value="monthly" data-i18n="recurrence_monthly">Mensalmente</option>
+              <option value="yearly" data-i18n="recurrence_yearly">Anualmente</option>
+            </select>
+          </div>
+
+
+          <div class="field-row">
+            <div class="field-group flex-1">
+              <label class="field-label" data-i18n="evt_start_date_label">Data Início *</label>
+              <input id="evt-date" class="field-input" type="text" placeholder="dd/mm/aaaa" />
+              <p id="err-date" class="form-error hidden" data-i18n="evt_date_error">Data inválida</p>
+            </div>
+            <div class="field-group flex-1">
+              <label class="field-label" data-i18n="evt_start_time_label">Hora Início</label>
+              <input id="evt-time" class="field-input" type="text" placeholder="00:00" />
+            </div>
+          </div>
+         
+          <div id="evt-end-row" class="field-row hidden">
+            <div class="field-group flex-1">
+              <label class="field-label" data-i18n="evt_end_date_label">Data Fim</label>
+              <input id="evt-end-date" class="field-input" type="text" placeholder="dd/mm/aaaa" />
+            </div>
+            <div class="field-group flex-1">
+              <label class="field-label" data-i18n="evt_end_time_label">Hora Fim</label>
+              <input id="evt-end-time" class="field-input" type="text" placeholder="00:00" />
+            </div>
+          </div>
+
+
+         
+
+
+
           <div id="event-recurring-options" class="hidden"
             style="margin-top: 8px; margin-bottom: 8px; padding: 12px; background: var(--surface2); border: 1px dashed var(--border); border-radius: var(--radius-sm);">
             <button type="button" id="btn-ignore-event-instance" class="btn btn-outline btn-sm btn-full"

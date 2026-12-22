@@ -459,6 +459,7 @@ const TRANSLATIONS = {
     // ---- Day Modal ----
     no_events: 'Nenhum evento',
     btn_add_event: 'Adicionar Evento',
+    btn_add_vacation: 'Férias',
     scale_label: 'Sua Escala',
     scale_off: 'Dia de Folga',
     scale_work: 'Dia de Trabalho',
@@ -493,6 +494,7 @@ const TRANSLATIONS = {
     btn_save: 'Salvar',
     badge_off: 'Folg.',
     badge_work: 'Trab.',
+    badge_vacation: 'Férias',
 
     // ---- Categories ----
     cat_evento: 'Evento',
@@ -501,6 +503,9 @@ const TRANSLATIONS = {
     cat_pessoal: 'Pessoal',
     cat_saude: 'Saúde',
     cat_estudo: 'Estudo',
+    cat_ferias: 'Férias',
+    cat_reuniao: 'Reunião',
+    cat_audiencia: 'Audiência',
 
     // ---- Scale Modal ----
     scale_modal_title: 'Configurar Escala (obrigatório)',
@@ -1170,6 +1175,7 @@ const TRANSLATIONS = {
     // ---- Day Modal ----
     no_events: 'No events',
     btn_add_event: 'Add Event',
+    btn_add_vacation: 'Vacation',
     scale_label: 'Your Schedule',
     scale_off: 'Day Off',
     scale_work: 'Work Day',
@@ -1204,6 +1210,7 @@ const TRANSLATIONS = {
     btn_save: 'Save',
     badge_off: 'Off',
     badge_work: 'Work',
+    badge_vacation: 'Vacation',
 
     // ---- Categories ----
     cat_evento: 'Event',
@@ -1212,6 +1219,9 @@ const TRANSLATIONS = {
     cat_pessoal: 'Personal',
     cat_saude: 'Health',
     cat_estudo: 'Study',
+    cat_ferias: 'Vacation',
+    cat_reuniao: 'Meeting',
+    cat_audiencia: 'Hearing',
 
     // ---- Scale Modal ----
     scale_modal_title: 'Set up schedule (required)',

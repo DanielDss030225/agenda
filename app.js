@@ -1169,6 +1169,10 @@ function getEventsForDate(d) {
   return result;
 }
 
+function isVacationDate(date) {
+  return getEventsForDate(date).some(e => e.category === 'ferias' && !e.isIgnored);
+}
+
 function getTransactionsForDate(d) {
   const targetDate = normalizeDate(d);
   const targetStr = toDateStr(targetDate);
@@ -1298,7 +1302,7 @@ function show(id) {
   }
 }
 function hide(id) { const el = $(id); if (el) el.classList.add('hidden'); }
-const catColor = (cat) => ({ evento: '#3b82f6', aniversario: '#ec4899', trabalho: '#22c55e', pessoal: '#a855f7', saude: '#ef4444', estudo: '#f59e0b' })[cat] || '#3b82f6';
+const catColor = (cat) => ({ evento: '#3b82f6', aniversario: '#ec4899', trabalho: '#22c55e', pessoal: '#a855f7', saude: '#ef4444', estudo: '#f59e0b', ferias: '#0d9488', reuniao: '#2563eb', audiencia: '#7c3aed' })[cat] || '#3b82f6';
 
 let lastModalOpen = 0;
 function openModal(id) {
@@ -1709,9 +1713,11 @@ function initMonthSwiper(year) {
       const ws = getWorkStatus(d, S.userScale);
       const evs = getEventsForDate(d);
       const trs = getTransactionsForDate(d);
+      const isVacation = evs.some(e => e.category === 'ferias' && !e.isIgnored);
       const isFifthBizDay = (ds === fifthBizDayStr);
 
-      cell.className += (ds === today ? ' today' : '') + (ws ? (ws.isOff ? ' off-day' : ' work-day') : '') + (isFifthBizDay ? ' fifth-biz-day' : '');
+      const isOffDay = isVacation || !!ws?.isOff;
+      cell.className += (ds === today ? ' today' : '') + (isVacation ? ' off-day vacation-day' : (ws ? (ws.isOff ? ' off-day' : ' work-day') : '')) + (isFifthBizDay ? ' fifth-biz-day' : '');
 
       let pillsHtml = '';
       const allItems = [
@@ -1752,7 +1758,7 @@ function initMonthSwiper(year) {
           ${pillsHtml}
           ${(allItems.length > 2 ? `<div class="day-more">+${allItems.length - 2} ${dayMore}</div>` : '')}
         </div>
-        ${(ws && S.userScale ? `<div class="day-work-dot ${ws.isOff ? 'off' : 'work'}" aria-label="${i18n.t(ws.isOff ? 'tutorial_off_dot' : 'tutorial_work_dot')}"></div>` : '')}
+        ${(isVacation || (ws && S.userScale) ? `<div class="day-work-dot ${isOffDay ? 'off' : 'work'}" aria-label="${i18n.t(isOffDay ? 'tutorial_off_dot' : 'tutorial_work_dot')}"></div>` : '')}
       `;
       cell.onclick = (e) => { e.stopPropagation(); play('click'); openDayModal(d); };
       slide.appendChild(cell);
@@ -1902,11 +1908,13 @@ function renderWeekView() {
   days.forEach(d => {
     const ds = toDateStr(d);
     const ws = getWorkStatus(d, S.userScale);
+    const isVacation = isVacationDate(d);
+    const isOffDay = isVacation || !!ws?.isOff;
     headHtml += `
       <button type="button" class="week-dayhead${ds === todayStr ? ' today' : ''}" data-date="${ds}">
         <span class="week-dow">${escHtml(wd[d.getDay()])}</span>
         <span class="week-dnum">${d.getDate()}</span>
-        ${ws ? `<span class="week-work ${ws.isOff ? 'off' : 'work'}">${escHtml(t(ws.isOff ? 'badge_off' : 'badge_work'))}</span>` : ''}
+        ${(isVacation || ws) ? `<span class="week-work ${isOffDay ? 'off' : 'work'}">${escHtml(t(isOffDay ? 'badge_off' : 'badge_work'))}</span>` : ''}
       </button>`;
   });
   head.innerHTML = headHtml;
@@ -2206,8 +2214,15 @@ function renderYearView() {
     getDaysInMonth(year, m).forEach(({ date, cur }) => {
       const ds = toDateStr(date);
       const ws = getWorkStatus(date, S.userScale);
-      let cls = 'mini-day' + (!cur ? ' other' : (ds === today ? ' today' : (isHoliday(date) ? ' holiday' : (ws ? (ws.isOff ? ' off-day' : ' work-day') : ''))));
-      if (cur && getEventsForDate(date).filter(e => !e.isIgnored).length > 0) cls += ' has-event';
+      const dayEvents = cur ? getEventsForDate(date).filter(e => !e.isIgnored) : [];
+      const isVacation = dayEvents.some(e => e.category === 'ferias');
+      let cls = 'mini-day';
+      if (!cur) cls += ' other';
+      else if (ds === today) cls += ' today';
+      else if (isVacation) cls += ' off-day vacation';
+      else if (isHoliday(date)) cls += ' holiday';
+      else if (ws) cls += ws.isOff ? ' off-day' : ' work-day';
+      if (dayEvents.length > 0) cls += ' has-event';
       html += `<div class="${cls}">${cur ? date.getDate() : ''}</div>`;
     });
 
@@ -2579,11 +2594,9 @@ function openEventForm(evt, clickedDate = null) {
 
   document.querySelectorAll('.cat-btn').forEach(b => b.classList.toggle('active', b.dataset.cat === (evt?.category || 'evento')));
 
-  const endRow = $('evt-end-row');
-  if (endRow) endRow.classList.toggle('hidden', $('evt-recurrence').value !== 'periodo');
-
   if ($('evt-fifth-biz')) $('evt-fifth-biz').checked = !!evt?.fifthBizDay;
   updateFifthBizUI('evt', false);
+  applyCategoryRecurrenceRules(evt?.category || 'evento');
 
   if (evt) show('btn-delete-event'); else hide('btn-delete-event');
   updateWorkBadge($('evt-date').value);
@@ -2616,12 +2629,58 @@ function openEventForm(evt, clickedDate = null) {
   openModal('modal-event');
 }
 
+function openVacationForm(date = S.selectedDate || new Date()) {
+  const vacationDate = normalizeDate(date);
+  openEventForm(null, vacationDate);
+  $('evt-title').value = typeof i18n !== 'undefined' ? i18n.t('cat_ferias') : 'Férias';
+  $('evt-recurrence').value = 'periodo';
+  setFPValue('evt-end-date', toDateStr(vacationDate));
+  $('evt-time').value = '';
+  $('evt-end-time').value = '';
+  $('evt-end-row').classList.remove('hidden');
+  document.querySelectorAll('.cat-btn').forEach(b => b.classList.toggle('active', b.dataset.cat === 'ferias'));
+  applyCategoryRecurrenceRules('ferias');
+  updateWorkBadge($('evt-date').value);
+}
+
+function applyCategoryRecurrenceRules(category, resetWhenUnlocked = false) {
+  const recurrence = $('evt-recurrence');
+  if (!recurrence) return;
+
+  const requiredValue = category === 'ferias' ? 'periodo' : (category === 'aniversario' ? 'monthly' : null);
+  const fifthBizToggle = document.querySelector('.fifth-biz-toggle');
+  const fifthBizInput = $('evt-fifth-biz');
+  if (fifthBizToggle) fifthBizToggle.classList.toggle('hidden', !!requiredValue);
+  if (requiredValue && fifthBizInput) fifthBizInput.checked = false;
+
+  Array.from(recurrence.options).forEach(option => {
+    option.disabled = !!requiredValue && option.value !== requiredValue;
+  });
+
+  if (requiredValue) recurrence.value = requiredValue;
+  else if (resetWhenUnlocked) recurrence.value = 'none';
+
+  const endRow = $('evt-end-row');
+  if (endRow) endRow.classList.toggle('hidden', recurrence.value !== 'periodo');
+}
+
 function updateWorkBadge(ds) {
   if (ds && ds.includes('/')) ds = parseDate(ds);
-  const ws = getWorkStatus(new Date(ds + 'T12:00:00'), S.userScale);
+  const targetDate = normalizeDate(ds || new Date());
+  const targetStr = toDateStr(targetDate);
+  const ws = getWorkStatus(targetDate, S.userScale);
   const b = $('event-work-badge');
   const t = (k) => typeof i18n !== 'undefined' ? i18n.t(k) : k;
-  if (ws && S.userScale) {
+  const activeCategory = document.querySelector('.cat-btn.active')?.dataset.cat;
+  const formStart = parseDate($('evt-date')?.value || '');
+  const formEnd = parseDate($('evt-end-date')?.value || '');
+  const formVacation = activeCategory === 'ferias' && $('evt-recurrence')?.value === 'periodo' && formStart && formEnd && targetStr >= formStart && targetStr <= formEnd;
+  const isVacation = isVacationDate(targetDate) || formVacation;
+  if (isVacation) {
+    b.className = 'work-badge off';
+    b.innerHTML = `<span class="material-symbols-outlined" style="font-size:16px;">beach_access</span> ${t('badge_vacation')}`;
+    b.classList.remove('hidden');
+  } else if (ws && S.userScale) {
     b.className = 'work-badge ' + (ws.isOff ? 'off' : 'work');
     b.innerHTML = `<span class="material-symbols-outlined" style="font-size:16px;">${ws.isOff ? 'home' : 'work'}</span> ${ws.isOff ? t('badge_off') : t('badge_work')}`;
     b.classList.remove('hidden');
@@ -2638,6 +2697,7 @@ async function saveEventForm(e) {
   // Resetar erros
   errT.classList.add('hidden');
   tEl.classList.remove('field-error');
+  $('evt-end-date').classList.remove('field-error');
 
   if (!title) {
     errT.classList.remove('hidden');
@@ -2647,8 +2707,16 @@ async function saveEventForm(e) {
   }
   if (!date) return;
 
-  isSavingEvent = true;
   const recValue = $('evt-recurrence').value;
+  const endDate = recValue === 'periodo' ? parseDate($('evt-end-date').value) : null;
+  if (recValue === 'periodo' && (!endDate || endDate < date)) {
+    const endInput = $('evt-end-date');
+    endInput.classList.add('field-error');
+    endInput.focus();
+    return;
+  }
+
+  isSavingEvent = true;
   const evtFifthBiz = !!$('evt-fifth-biz')?.checked;
   const data = {
     title,
@@ -3196,6 +3264,13 @@ document.addEventListener('DOMContentLoaded', () => {
   }
 
   $('btn-add-from-day').onclick = () => { closeModal('modal-day'); openEventForm(); };
+  if ($('btn-add-vacation-from-day')) {
+    $('btn-add-vacation-from-day').onclick = () => {
+      const date = S.selectedDate || new Date();
+      closeModal('modal-day');
+      openVacationForm(date);
+    };
+  }
   $('btn-toggle-sound').onclick = () => { S.soundsEnabled = !S.soundsEnabled; updateSoundIcon(); saveProfile(); };
   if ($('btn-shortcut-sound')) {
     $('btn-shortcut-sound').onclick = () => { S.soundsEnabled = !S.soundsEnabled; updateSoundIcon(); saveProfile(); };
@@ -3322,7 +3397,14 @@ document.addEventListener('DOMContentLoaded', () => {
     renderScalePreview();
   };
 
-  document.querySelectorAll('.cat-btn').forEach(b => b.onclick = () => { document.querySelectorAll('.cat-btn').forEach(x => x.classList.remove('active')); b.classList.add('active'); });
+  document.querySelectorAll('.cat-btn').forEach(b => b.onclick = () => {
+    const previousCategory = document.querySelector('.cat-btn.active')?.dataset.cat;
+    document.querySelectorAll('.cat-btn').forEach(x => x.classList.remove('active'));
+    b.classList.add('active');
+    const wasRestricted = previousCategory === 'ferias' || previousCategory === 'aniversario';
+    applyCategoryRecurrenceRules(b.dataset.cat, wasRestricted);
+    updateWorkBadge($('evt-date').value);
+  });
 
   // ---- Pesquisa ----
   if ($('btn-search')) {

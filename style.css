@@ -1520,6 +1520,10 @@ select {
   background: var(--primary);
 }
 
+.mini-day.vacation.has-event::after {
+  background: #22c55e;
+}
+
 /* ===== MODAL SYSTEM ===== */
 .modal-overlay {
   position: fixed;
