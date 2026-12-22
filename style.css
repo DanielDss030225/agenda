@@ -3111,6 +3111,7 @@ textarea {
   display: flex;
   align-items: center;
   justify-content: space-between;
+  gap: 12px;
   margin-top: 4px;
 }
 
@@ -3145,7 +3146,25 @@ textarea {
 
   color: var(--text2);
   line-height: 1;
-  display: none !important;
+  display: inline !important;
+}
+
+.bible-dismiss-option {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  margin: -8px 0 14px;
+  color: var(--text2);
+  font-size: .82rem;
+  cursor: pointer;
+}
+
+.bible-dismiss-option input {
+  width: 17px;
+  height: 17px;
+  margin: 0;
+  accent-color: var(--primary);
 }
 
 .toast-buttons {

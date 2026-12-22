@@ -3208,6 +3208,7 @@ window.checkOnboardingSound = () => {
 };
 
 function checkDailyMessage() {
+  if (localStorage.getItem('agbizu_dismiss_bible') === 'true') return false;
   const today = toDateStr(new Date());
   const lastDate = localStorage.getItem('agbizu_last_msg_date');
   if (lastDate === today) return false;
@@ -3219,6 +3220,7 @@ function checkDailyMessage() {
   $('bible-verse-ref').textContent = msg.versiculo;
   $('bible-message').textContent = `“${msg.mensagem}”`;
   $('bible-reflection').textContent = msg.reflexao;
+  if ($('bible-dont-show-again')) $('bible-dont-show-again').checked = false;
 
   openModal('modal-bible');
   localStorage.setItem('agbizu_last_msg_date', today);
@@ -3299,6 +3301,9 @@ document.addEventListener('DOMContentLoaded', () => {
   if ($('btn-cancel-logout')) $('btn-cancel-logout').onclick = () => closeModal('modal-logout');
   if ($('btn-close-bible')) {
     $('btn-close-bible').onclick = () => {
+      if ($('bible-dont-show-again')?.checked) {
+        localStorage.setItem('agbizu_dismiss_bible', 'true');
+      }
       closeModal('modal-bible');
       runOnboardingFlow();
     };
@@ -4869,7 +4874,11 @@ function createToast(options = {}) {
       </div>
     </div>
     <div class="toast-footer">
-     
+      ${options.allowDontShowAgain ? `
+      <label class="toast-checkbox-wrapper" for="toast-dont-show-${options.id}">
+        <input type="checkbox" id="toast-dont-show-${options.id}" />
+        <span class="toast-checkbox-label">${t('toast_dont_show_again')}</span>
+      </label>` : ''}
       <div class="toast-buttons">
         ${options.secondaryBtn ? `<button class="toast-btn ghost" id="toast-btn-sec-${options.id}">${options.secondaryBtn}</button>` : ''}
         <button class="toast-btn primary" id="toast-btn-main-${options.id}">${options.primaryBtn || 'OK'}</button>
@@ -4940,6 +4949,7 @@ function showPromotionalToasts() {
       message: t('toast_ia_desc'),
       primaryBtn: t('toast_btn_open'),
       secondaryBtn: t('btn_cancel'),
+      allowDontShowAgain: true,
       onPrimary: () => {
         setView('ai');
       }
@@ -4957,6 +4967,7 @@ function showPromotionalToasts() {
         message: t('toast_scale_desc'),
         primaryBtn: t('toast_btn_scale'),
         secondaryBtn: t('toast_btn_ok'),
+        allowDontShowAgain: true,
         onPrimary: () => {
           openScaleModal();
         }
