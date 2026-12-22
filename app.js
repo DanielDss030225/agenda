@@ -24,6 +24,7 @@ const db = firebase.database();
 // ======================== STATE ========================
 const S = {
   currentUser: null,
+  userProfile: null,
   userScale: null,
   events: [],
   transactions: [],
@@ -45,6 +46,18 @@ const S = {
   isPhoneVerified: false,
   verifiedPhone: null
 };
+
+function renderSideMenuUser(authUser = firebase.auth().currentUser) {
+  const profile = S.userProfile || {};
+  const email = profile.email || authUser?.email || '';
+  const name = profile.displayName || authUser?.displayName || email.split('@')[0] || 'Usuário';
+  const nameEl = document.getElementById('menu-user-name');
+  const emailEl = document.getElementById('menu-user-email');
+  const avatarEl = document.getElementById('menu-user-avatar');
+  if (nameEl) nameEl.textContent = name;
+  if (emailEl) emailEl.textContent = email;
+  if (avatarEl) avatarEl.textContent = Array.from(name.trim())[0]?.toLocaleUpperCase() || 'U';
+}
 
 window.showToast = function(message, duration = 2000) {
   const toast = document.createElement('div');
@@ -647,6 +660,11 @@ firebase.auth().onAuthStateChanged(async (user) => {
     try {
       const snap = await userRef().once('value');
       const data = snap.val() || {};
+      S.userProfile = {
+        ...data,
+        email: data.email || user.email || '',
+        displayName: data.displayName || user.displayName || ''
+      };
       S.userScale = data.scale || null;
       S.soundsEnabled = data.sounds !== undefined ? data.sounds : true;
       updateSoundIcon();
@@ -702,6 +720,7 @@ window.setFPValue = function (id, val) {
 function initApp() {
   try {
     console.log("[DEBUG] Início do initApp");
+    renderSideMenuUser();
     // O cabeçalho deve ser mostrado sempre para que o menu (hambúrguer) esteja visível
     show('scale-bar');
 
@@ -878,7 +897,7 @@ window.logout = async function (silent = false) {
     console.error("Logout error:", e);
   }
 
-  S.currentUser = null; S.userScale = null; S.events = []; S.transactions = []; S.customSeq = [];
+  S.currentUser = null; S.userProfile = null; S.userScale = null; S.events = []; S.transactions = []; S.customSeq = [];
   S.accessRef = null;
   if (!silent && window.GoogleLogin) window.GoogleLogin.signOut();
   localStorage.removeItem('agbizu_session');
@@ -3985,6 +4004,8 @@ document.addEventListener('DOMContentLoaded', () => {
       await userRef().update({
         displayName: name
       });
+      S.userProfile = { ...(S.userProfile || {}), displayName: name };
+      renderSideMenuUser();
       closeModal('modal-settings');
       hideLoading();
       createToast({ title: "Sucesso", message: "Configurações salvas!", type: "success" });
@@ -4301,6 +4322,18 @@ async function saveQuickTransaction(e) {
   }
 }
 
+function openFullTransactionFromQuick() {
+  const type = _quickType;
+  const desc = $('quick-trans-desc')?.value.trim() || '';
+  const amount = $('quick-trans-amount')?.value || '';
+  lastModalOpen = 0;
+  window.openTransactionForm(new Date());
+  window.setTransType(type);
+  if (desc && $('trans-desc')) $('trans-desc').value = desc;
+  if (amount && $('trans-amount')) $('trans-amount').value = amount;
+  setTimeout(() => $('trans-desc')?.focus(), 350);
+}
+
 function initQuickTransactions() {
   const main = $('btn-quick-fab');
   if (!main || main.dataset.bound) return;
@@ -4336,6 +4369,7 @@ function initQuickTransactions() {
   });
   $('quick-trans-form').onsubmit = saveQuickTransaction;
   $('quick-trans-amount').addEventListener('input', () => $('quick-trans-error')?.classList.add('hidden'));
+  $('btn-open-full-trans').onclick = openFullTransactionFromQuick;
   $('btn-close-quick-trans').onclick = () => { closeModal('modal-quick-trans'); returnToFinances(); };
 }
 

@@ -700,10 +700,12 @@
     <!-- SIDE MENU -->
     <div id="side-menu" class="side-menu">
       <div class="side-menu-header">
-        <div class="logo-area" style="display: flex; align-items: center; overflow: hidden; cursor: pointer;"
-          onclick="window.toggleSidebar()">
-          <img id="logoMarca" src="fundoinvisivel.png" alt="Logo">
-          <div class="menu-brand-name" style="margin-left: 15px; white-space: nowrap;">Agenda ViewGo</div>
+        <div class="logo-area menu-user-area" onclick="window.toggleSidebar()">
+          <div id="menu-user-avatar" class="menu-user-avatar" aria-hidden="true">U</div>
+          <div class="menu-brand-name menu-user-info">
+            <span id="menu-user-name" class="menu-user-name">Usuário</span>
+            <span id="menu-user-email" class="menu-user-email"></span>
+          </div>
         </div>
         <button id="btn-close-menu" class="btn btn-ghost btn-icon mobile-only">
           <span class="material-symbols-outlined">close</span>
@@ -740,21 +742,7 @@
           </button>
 
 
-          <button id="btn-lang-picker" class="btn btn-outline btn-full" style="margin-bottom: 10px;">
-            <span class="material-symbols-outlined" style="margin-right:8px;">language</span>
-            <span data-i18n="btn_lang">Idioma</span>
-          </button>
-          <button id="btn-search" class="btn btn-outline btn-full" data-i18n-attr="title" data-i18n="btn_search_title"
-            title="Pesquisar">
-            <span class="material-symbols-outlined" style="margin-right:8px;">search</span>
-            <span data-i18n="btn_search_title">Pesquisar</span>
-          </button>
-          <button id="btn-toggle-sound" class="btn btn-outline btn-full">
-            <span id="icon-sound-on" class="material-symbols-outlined" style="margin-right:8px;">volume_up</span>
-            <span id="icon-sound-off" class="material-symbols-outlined hidden"
-              style="margin-right:8px;">volume_off</span>
-            <span data-i18n="btn_sound_title">Sons</span>
-          </button>
+     
           <button id="btn-open-scale" class="btn btn-outline btn-full">
             <span class="material-symbols-outlined" style="margin-right:8px;">calendar_month</span>
             <span data-i18n="btn_scale">Minha Escala</span>
@@ -795,7 +783,22 @@
             </div>
             <span data-i18n="btn_toggle_finance">Resumo Financeiro</span>
           </button>
-
+ <button id="btn-lang-picker" class="btn btn-outline btn-full" style="margin-bottom: 10px;">
+            <span class="material-symbols-outlined" style="margin-right:8px;">language</span>
+            <span data-i18n="btn_lang">Idioma</span>
+          </button>
+              
+          <button id="btn-toggle-sound" class="btn btn-outline btn-full">
+            <span id="icon-sound-on" class="material-symbols-outlined" style="margin-right:8px;">volume_up</span>
+            <span id="icon-sound-off" class="material-symbols-outlined hidden"
+              style="margin-right:8px;">volume_off</span>
+            <span data-i18n="btn_sound_title">Sons</span>
+          </button>
+          <button id="btn-search" class="btn btn-outline btn-full" data-i18n-attr="title" data-i18n="btn_search_title"
+            title="Pesquisar">
+            <span class="material-symbols-outlined" style="margin-right:8px;">search</span>
+            <span data-i18n="btn_search_title">Pesquisar</span>
+          </button>
           <div style="flex: 1;"></div>
           <button id="btn-admin-panel" class="btn btn-outline btn-full hidden"
             style="margin-bottom: 10px; border-color: #7c3aed; color: #7c3aed;">
@@ -1752,6 +1755,10 @@
           <input type="number" id="quick-trans-amount" class="field-input" step="0.01" min="0" inputmode="decimal" placeholder="0,00" />
           <p id="quick-trans-error" class="quick-trans-error hidden" data-i18n="quick_amount_error">Informe um valor maior que zero.</p>
         </div>
+        <button type="button" id="btn-open-full-trans" class="quick-trans-full-link">
+          <span class="material-symbols-outlined">open_in_new</span>
+          <span data-i18n="quick_open_full">Abrir lançamento completo</span>
+        </button>
         <button type="submit" id="btn-save-quick-trans" class="btn btn-primary quick-trans-submit">
           <span class="material-symbols-outlined">check</span>
           <span data-i18n="quick_save">Lançar hoje</span>
